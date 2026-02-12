@@ -244,17 +244,19 @@ impl<'a> Database<'a> {
             next_dir.rank += rank;
 
             // Delete curr_dir.
-            self.dirs.swap_remove(idx);
+            self.swap_remove(idx);
         }
     }
 
     pub fn sort_by_path(&mut self) {
         self.dirs.sort_unstable_by(|dir1, dir2| dir1.path.cmp(&dir2.path));
-        self.dirty = true;
     }
 
     pub fn sort_by_score(&mut self, now: Epoch) {
         self.dirs.sort_unstable_by(|dir1, dir2| dir1.score(now).total_cmp(&dir2.score(now)));
+    }
+
+    pub fn mark_dirty(&mut self) {
         self.dirty = true;
     }
 

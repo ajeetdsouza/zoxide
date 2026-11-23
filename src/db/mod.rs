@@ -216,20 +216,20 @@ impl<'a> Database<'a> {
             self.dirty = true;
         }
 
-        let total_age = self.dirs.iter().map(|dir| dir.rank).sum::<Rank>();
-        if total_age <= max_age {
-            return;
-        }
-
-        let factor = 0.9 * max_age / total_age;
-        for idx in (0..self.dirs.len()).rev() {
-            let dir = &mut self.dirs[idx];
-            dir.rank *= factor;
-            if dir.rank < 1.0 {
-                self.dirs.swap_remove(idx);
+        // Sum relative to the largest rank, so the total cannot overflow.
+        let max_rank = self.dirs.iter().map(|dir| dir.rank).fold(0.0, Rank::max);
+        let relative_total = self.dirs.iter().map(|dir| dir.rank / max_rank).sum::<Rank>();
+        if relative_total * max_rank > max_age {
+            let scale = 0.9 * max_age / relative_total;
+            for idx in (0..self.dirs.len()).rev() {
+                let dir = &mut self.dirs[idx];
+                dir.rank = dir.rank / max_rank * scale;
+                if dir.rank < 1.0 {
+                    self.dirs.swap_remove(idx);
+                }
             }
+            self.dirty = true;
         }
-        self.dirty = true;
     }
 
     pub fn dedup(&mut self) {
@@ -463,6 +463,29 @@ mod tests {
             assert_eq!(dirs.len(), 1);
             assert_eq!(dirs[0].path, "/foo");
             assert!((dirs[0].rank - 1.0).abs() < 0.01);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn age_keeps_finite_ranks_whose_total_overflows() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let now = 946684800;
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            db.add_unchecked("/a", 1.0e308, now);
+            db.add_unchecked("/b", 1.0e308, now);
+            db.age(10000.0);
+
+            // Each rank is finite, but their sum is infinite. Both entries keep
+            // their share of the 0.9 * max_age budget instead of being scaled
+            // to zero.
+            let dirs = db.dirs();
+            assert_eq!(dirs.len(), 2);
+            for dir in dirs {
+                assert!((dir.rank - 4500.0).abs() < 1.0, "rank was {}", dir.rank);
+            }
             Ok(())
         })
         .unwrap();

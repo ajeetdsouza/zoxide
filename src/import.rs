@@ -48,7 +48,7 @@ pub(crate) struct ImportError {
 /// format. Doesn't abort on per-record errors — bad rows are skipped, the
 /// rest of the import continues. After the iteration completes successfully,
 /// the database is deduplicated and aged.
-pub(crate) fn run(importer: &impl Importer, db: &mut Database) -> Result<()> {
+pub(crate) fn run(importer: &impl Importer, db: &mut Database<'_>) -> Result<()> {
     let exclude_dirs = config::exclude_dirs()?;
 
     let stderr = io::stderr();

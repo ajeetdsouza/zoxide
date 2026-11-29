@@ -4,19 +4,18 @@ use anyhow::{Context, Result};
 
 use crate::cmd::{Query, Run};
 use crate::config;
-use crate::db::{Database, Epoch, Stream, StreamOptions};
+use crate::db::{self, Database, Epoch, Stream, StreamOptions};
 use crate::error::BrokenPipeHandler;
 use crate::util::{self, Fzf, FzfChild};
 
 impl Run for Query {
     fn run(&self) -> Result<()> {
-        let mut db = crate::db::Database::open()?;
-        self.query(&mut db).and(db.save())
+        db::with(|db| self.query(db))
     }
 }
 
 impl Query {
-    fn query(&self, db: &mut Database) -> Result<()> {
+    fn query(&self, db: &mut Database<'_>) -> Result<()> {
         let now = util::current_time()?;
         let mut stream = self.get_stream(db, now)?;
 
@@ -29,7 +28,7 @@ impl Query {
         }
     }
 
-    fn query_interactive(&self, stream: &mut Stream, now: Epoch) -> Result<()> {
+    fn query_interactive(&self, stream: &mut Stream<'_, '_>, now: Epoch) -> Result<()> {
         let mut fzf = Self::get_fzf()?;
         let selection = loop {
             match stream.next() {
@@ -53,7 +52,7 @@ impl Query {
         stdout.flush().pipe_exit("stdout")
     }
 
-    fn query_list(&self, stream: &mut Stream, now: Epoch) -> Result<()> {
+    fn query_list(&self, stream: &mut Stream<'_, '_>, now: Epoch) -> Result<()> {
         let handle = &mut io::stdout().lock();
         while let Some(dir) = stream.next() {
             if Some(dir.path.as_ref()) == self.exclude.as_deref() {
@@ -65,7 +64,7 @@ impl Query {
         Ok(())
     }
 
-    fn query_first(&self, stream: &mut Stream, now: Epoch) -> Result<()> {
+    fn query_first(&self, stream: &mut Stream<'_, '_>, now: Epoch) -> Result<()> {
         let handle = &mut io::stdout();
 
         let mut dir = stream.next().context("no match found")?;
@@ -77,7 +76,7 @@ impl Query {
         writeln!(handle, "{dir}").pipe_exit("stdout")
     }
 
-    fn get_stream<'a>(&self, db: &'a mut Database, now: Epoch) -> Result<Stream<'a>> {
+    fn get_stream<'a, 'b>(&self, db: &'a mut Database<'b>, now: Epoch) -> Result<Stream<'a, 'b>> {
         let mut options = StreamOptions::new(now)
             .with_keywords(self.keywords.iter().map(|s| s.as_str()))
             .with_exclude(config::exclude_dirs()?)

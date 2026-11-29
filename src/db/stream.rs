@@ -8,20 +8,20 @@ use glob::Pattern;
 use crate::db::{Database, Dir, Epoch};
 use crate::util::{self, MONTH};
 
-pub struct Stream<'a> {
-    db: &'a mut Database,
+pub struct Stream<'a, 'b> {
+    db: &'a mut Database<'b>,
     idxs: Rev<Range<usize>>,
     options: StreamOptions,
 }
 
-impl<'a> Stream<'a> {
-    pub fn new(db: &'a mut Database, options: StreamOptions) -> Self {
+impl<'a, 'b> Stream<'a, 'b> {
+    pub fn new(db: &'a mut Database<'b>, options: StreamOptions) -> Self {
         db.sort_by_score(options.now);
         let idxs = (0..db.dirs().len()).rev();
         Stream { db, idxs, options }
     }
 
-    pub fn next(&mut self) -> Option<&Dir<'_>> {
+    pub fn next(&mut self) -> Option<&Dir<'b>> {
         while let Some(idx) = self.idxs.next() {
             let dir = &self.db.dirs()[idx];
 
@@ -203,7 +203,7 @@ mod tests {
     #[case(&["/foo/", "/bar"], "/foo/bar", false)]
     #[case(&["/foo/", "/bar"], "/foo/baz/bar", true)]
     fn query(#[case] keywords: &[&str], #[case] path: &str, #[case] is_match: bool) {
-        let db = &mut Database::new(PathBuf::new(), Vec::new(), |_| Vec::new(), false);
+        let db = &mut Database { path: PathBuf::new(), dirs: Vec::new(), dirty: false };
         let options = StreamOptions::new(0).with_keywords(keywords.iter());
         let stream = Stream::new(db, options);
         assert_eq!(is_match, stream.filter_by_keywords(path));

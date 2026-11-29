@@ -8,20 +8,24 @@ use glob::Pattern;
 use crate::db::{Database, Dir, Epoch};
 use crate::util::{self, MONTH};
 
-pub struct Stream<'a, 'b> {
+/// Yields matching directories from highest to lowest score, removing stale
+/// ones.
+pub fn stream<'a>(db: &mut Database<'a>, options: StreamOptions) -> impl Iterator<Item = Dir<'a>> {
+    db.sort_by_score(options.now);
+    let idxs = (0..db.dirs().len()).rev();
+    Stream { db, idxs, options }
+}
+
+struct Stream<'a, 'b> {
     db: &'a mut Database<'b>,
     idxs: Rev<Range<usize>>,
     options: StreamOptions,
 }
 
-impl<'a, 'b> Stream<'a, 'b> {
-    pub fn new(db: &'a mut Database<'b>, options: StreamOptions) -> Self {
-        db.sort_by_score(options.now);
-        let idxs = (0..db.dirs().len()).rev();
-        Stream { db, idxs, options }
-    }
+impl<'b> Iterator for Stream<'_, 'b> {
+    type Item = Dir<'b>;
 
-    pub fn next(&mut self) -> Option<&Dir<'b>> {
+    fn next(&mut self) -> Option<Dir<'b>> {
         while let Some(idx) = self.idxs.next() {
             let dir = &self.db.dirs()[idx];
 
@@ -46,13 +50,14 @@ impl<'a, 'b> Stream<'a, 'b> {
                 continue;
             }
 
-            let dir = &self.db.dirs()[idx];
-            return Some(dir);
+            return Some(dir.clone());
         }
 
         None
     }
+}
 
+impl Stream<'_, '_> {
     fn filter_by_base_dir(&self, path: &str) -> bool {
         match &self.options.base_dir {
             Some(base_dir) => Path::new(path).starts_with(base_dir),
@@ -205,7 +210,7 @@ mod tests {
     fn query(#[case] keywords: &[&str], #[case] path: &str, #[case] is_match: bool) {
         let db = &mut Database { path: PathBuf::new(), dirs: Vec::new(), dirty: false };
         let options = StreamOptions::new(0).with_keywords(keywords.iter());
-        let stream = Stream::new(db, options);
+        let stream = Stream { db, idxs: (0..0).rev(), options };
         assert_eq!(is_match, stream.filter_by_keywords(path));
     }
 }

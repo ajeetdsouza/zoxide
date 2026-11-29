@@ -8,7 +8,7 @@ use std::{fs, io};
 
 use anyhow::{Context, Result, bail};
 use bincode::Options;
-use glob::Pattern;
+use glob::{MatchOptions, Pattern};
 
 pub use crate::db::dir::{Dir, Epoch, Rank};
 pub use crate::db::stream::{StreamOptions, stream};
@@ -266,7 +266,13 @@ impl<'a> Database<'a> {
 
     /// Reports whether `path` contains a newline or matches an excluded glob.
     fn is_excluded(&self, path: &str) -> bool {
-        path.contains(NEWLINE_CHARS) || self.exclude_dirs.iter().any(|glob| glob.matches(path))
+        let options = MatchOptions {
+            // Paths on Windows are case-insensitive.
+            case_sensitive: !cfg!(windows),
+            ..MatchOptions::new()
+        };
+        path.contains(NEWLINE_CHARS)
+            || self.exclude_dirs.iter().any(|glob| glob.matches_with(path, options))
     }
 
     fn serialize(dirs: &[Dir<'_>]) -> Result<Vec<u8>> {
@@ -431,6 +437,20 @@ mod tests {
         with_config(data_dir.path(), Vec::new(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exclude_ignores_case_on_windows() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let exclude_dirs = vec![Pattern::new(r"C:\Users\Foo").unwrap()];
+
+        with_config(data_dir.path(), exclude_dirs, |db| {
+            db.add_unchecked(r"c:\users\foo", 1.0, 946684800);
+            assert!(db.dirs().is_empty());
             Ok(())
         })
         .unwrap();

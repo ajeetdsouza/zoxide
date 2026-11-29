@@ -8,7 +8,7 @@ license = "MIT"
 name = "zoxide"
 readme = "README.md"
 repository = "https://github.com/ajeetdsouza/zoxide"
-rust-version = "1.88.0"
+rust-version = "1.95.0"
 version = "0.10.0"
 
 [badges]

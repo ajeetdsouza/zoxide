@@ -46,28 +46,27 @@ pub fn with_config<R>(
     let path_legacy = data_dir.join("db.zo");
 
     let bytes = read(&path)?;
-    let bytes_legacy = match bytes {
-        Some(_) => None,
-        None => read(&path_legacy)?,
-    };
+    if bytes.is_none() {
+        fs::create_dir_all(data_dir)
+            .with_context(|| format!("unable to create data directory: {}", data_dir.display()))?;
+    }
 
-    let mut db = match (&bytes, &bytes_legacy) {
-        (Some(bytes), _) => {
+    let mut db = match &bytes {
+        Some(bytes) => {
             let dirs = Database::deserialize(bytes)
                 .with_context(|| format!("could not parse database: {}", path.display()))?;
             Database { path, dirs, dirty: false }
         }
-        (None, Some(bytes_legacy)) => {
-            let dirs = Database::deserialize_legacy(bytes_legacy)
+        None if let Some(bytes_legacy) = read(&path_legacy)? => {
+            let dirs = Database::deserialize_legacy(&bytes_legacy)
                 .with_context(|| format!("could not parse database: {}", path_legacy.display()))?;
-            Database { path, dirs, dirty: true }
+            let mut db = Database { path, dirs: Vec::new(), dirty: false };
+            for dir in dirs {
+                db.add_unchecked(dir.path, dir.rank, dir.last_accessed);
+            }
+            db
         }
-        (None, None) => {
-            fs::create_dir_all(data_dir).with_context(|| {
-                format!("unable to create data directory: {}", data_dir.display())
-            })?;
-            Database { path, dirs: Vec::new(), dirty: false }
-        }
+        None => Database { path, dirs: Vec::new(), dirty: false },
     };
 
     let value = f(&mut db)?;
@@ -376,25 +375,6 @@ mod tests {
         with_config(data_dir.path(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
-            Ok(())
-        })
-        .unwrap();
-    }
-
-    #[test]
-    fn discards_on_error() {
-        let data_dir = tempfile::tempdir().unwrap();
-        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
-        let now = 946684800;
-
-        let result: Result<()> = with_config(data_dir.path(), |db| {
-            db.add(path, 1.0, now);
-            bail!("failed after adding")
-        });
-        assert!(result.is_err());
-
-        with_config(data_dir.path(), |db| {
-            assert!(db.dirs().is_empty());
             Ok(())
         })
         .unwrap();

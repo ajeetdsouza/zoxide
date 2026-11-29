@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use bincode::Options;
 
 pub use crate::db::dir::{Dir, Epoch, Rank};
-pub use crate::db::stream::{Stream, StreamOptions};
+pub use crate::db::stream::{StreamOptions, stream};
 use crate::{config, util};
 
 /// Width of the timestamp and rank columns.

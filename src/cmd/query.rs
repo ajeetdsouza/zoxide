@@ -20,7 +20,6 @@ impl Query {
 
         let mut options = StreamOptions::new(now)
             .with_keywords(self.keywords.iter().map(|s| s.as_str()))
-            .with_exclude(config::exclude_dirs()?)
             .with_base_dir(self.base_dir.clone());
         if !self.all {
             options = options.with_exists(true).with_resolve_symlinks(config::resolve_symlinks());

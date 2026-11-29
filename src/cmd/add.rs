@@ -1,6 +1,4 @@
-use std::path::Path;
-
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 use crate::cmd::{Add, Run};
 use crate::{config, db, util};
@@ -11,7 +9,6 @@ impl Run for Add {
         // confusion when writing to stdout.
         const EXCLUDE_CHARS: &[char] = &['\n', '\r'];
 
-        let exclude_dirs = config::exclude_dirs()?;
         let max_age = config::maxage()?;
         let now = util::current_time()?;
 
@@ -24,19 +21,13 @@ impl Run for Add {
                 }(path)?;
                 let path = util::path_to_str(&path)?;
 
-                // Ignore path if it contains unsupported characters, or if it's in the exclude
-                // list.
-                if path.contains(EXCLUDE_CHARS)
-                    || exclude_dirs.iter().any(|glob| glob.matches(path))
-                {
+                // Ignore path if it contains unsupported characters.
+                if path.contains(EXCLUDE_CHARS) {
                     continue;
-                }
-                if !Path::new(path).is_dir() {
-                    bail!("not a directory: {path}");
                 }
 
                 let by = self.score.unwrap_or(1.0);
-                db.add_update(path, by, now);
+                db.add_update(path, by, now)?;
             }
 
             if db.dirty() {

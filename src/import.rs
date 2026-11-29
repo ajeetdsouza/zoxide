@@ -49,14 +49,11 @@ pub(crate) struct ImportError {
 /// rest of the import continues. After the iteration completes successfully,
 /// the database is deduplicated and aged.
 pub(crate) fn run(importer: &impl Importer, db: &mut Database<'_>) -> Result<()> {
-    let exclude_dirs = config::exclude_dirs()?;
-
     let stderr = io::stderr();
     let mut stderr = stderr.lock();
 
     for entry in importer.dirs()? {
         match entry {
-            Ok(dir) if exclude_dirs.iter().any(|glob| glob.matches(&dir.path)) => {}
             Ok(dir) if Path::new(&*dir.path).is_relative() => {
                 _ = writeln!(stderr, "skipping relative path: {:?}", dir.path);
             }

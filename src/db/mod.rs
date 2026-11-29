@@ -8,6 +8,7 @@ use std::{fs, io};
 
 use anyhow::{Context, Result, bail};
 use bincode::Options;
+use glob::Pattern;
 
 pub use crate::db::dir::{Dir, Epoch, Rank};
 pub use crate::db::stream::{StreamOptions, stream};
@@ -27,17 +28,20 @@ pub struct Database<'a> {
     path: PathBuf,
     dirs: Vec<Dir<'a>>,
     dirty: bool,
+    exclude_dirs: Vec<Pattern>,
 }
 
 /// Runs `f` on the database, then saves it if `f` succeeded and changed it.
 pub fn with<R>(f: impl FnOnce(&mut Database<'_>) -> Result<R>) -> Result<R> {
     let data_dir = config::data_dir()?;
-    with_config(data_dir, f)
+    let exclude_dirs = config::exclude_dirs()?;
+    with_config(data_dir, exclude_dirs, f)
 }
 
 /// Runs `f` on the database in `data_dir`, then saves it like [`with`].
 pub fn with_config<R>(
     data_dir: impl AsRef<Path>,
+    exclude_dirs: Vec<Pattern>,
     f: impl FnOnce(&mut Database<'_>) -> Result<R>,
 ) -> Result<R> {
     let data_dir = data_dir.as_ref();
@@ -55,7 +59,7 @@ pub fn with_config<R>(
         Some(bytes) => {
             let dirs = Database::deserialize(bytes)
                 .with_context(|| format!("could not parse database: {}", path.display()))?;
-            Database { path, dirs, dirty: false }
+            Database { path, dirs, dirty: false, exclude_dirs }
         }
         None if let Some(bytes_legacy) = read(&path_legacy)? => {
             _ = writeln!(
@@ -67,7 +71,7 @@ pub fn with_config<R>(
 
             let dirs = Database::deserialize_legacy(&bytes_legacy)
                 .with_context(|| format!("could not parse database: {}", path_legacy.display()))?;
-            let mut db = Database { path, dirs: Vec::new(), dirty: false };
+            let mut db = Database { path, dirs: Vec::new(), dirty: false, exclude_dirs };
             for dir in dirs {
                 db.add_unchecked(dir.path, dir.rank, dir.last_accessed);
             }
@@ -82,7 +86,7 @@ pub fn with_config<R>(
             }
             db
         }
-        None => Database { path, dirs: Vec::new(), dirty: false },
+        None => Database { path, dirs: Vec::new(), dirty: false, exclude_dirs },
     };
 
     let value = f(&mut db)?;
@@ -116,16 +120,29 @@ impl<'a> Database<'a> {
     }
 
     /// Increments the rank of a directory, or creates it if it does not exist.
-    pub fn add(&mut self, path: impl AsRef<str> + Into<String>, by: Rank, now: Epoch) {
-        match self.dirs.iter_mut().find(|dir| dir.path == path.as_ref()) {
-            Some(dir) => dir.rank = (dir.rank + by).max(0.0),
-            None => self.dirs.push(Dir {
-                path: path.into().into(),
-                rank: by.max(0.0),
-                last_accessed: now,
-            }),
+    pub fn add(
+        &mut self,
+        path: impl AsRef<str> + Into<String>,
+        by: Rank,
+        now: Epoch,
+    ) -> Result<()> {
+        if self.is_excluded(path.as_ref()) {
+            self.remove(path);
+            return Ok(());
         }
-        self.dirty = true;
+        if !Path::new(path.as_ref()).is_dir() {
+            bail!("not a directory: {}", path.as_ref());
+        }
+
+        match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
+            Some(idx) => {
+                let dir = &mut self.dirs[idx];
+                dir.rank = (dir.rank + by).max(0.0);
+                self.dirty = true;
+            }
+            None => self.add_unchecked(path, by.max(0.0), now),
+        }
+        Ok(())
     }
 
     /// Creates a new directory. This will create a duplicate entry if this
@@ -133,25 +150,40 @@ impl<'a> Database<'a> {
     /// either does a check before calling this, or calls `dedup()`
     /// afterward.
     pub fn add_unchecked(&mut self, path: impl AsRef<str> + Into<String>, rank: Rank, now: Epoch) {
+        if self.is_excluded(path.as_ref()) {
+            return;
+        }
+
         self.dirs.push(Dir { path: path.into().into(), rank, last_accessed: now });
         self.dirty = true;
     }
 
     /// Increments the rank and updates the last_accessed of a directory, or
     /// creates it if it does not exist.
-    pub fn add_update(&mut self, path: impl AsRef<str> + Into<String>, by: Rank, now: Epoch) {
-        match self.dirs.iter_mut().find(|dir| dir.path == path.as_ref()) {
-            Some(dir) => {
+    pub fn add_update(
+        &mut self,
+        path: impl AsRef<str> + Into<String>,
+        by: Rank,
+        now: Epoch,
+    ) -> Result<()> {
+        if self.is_excluded(path.as_ref()) {
+            self.remove(path);
+            return Ok(());
+        }
+        if !Path::new(path.as_ref()).is_dir() {
+            bail!("not a directory: {}", path.as_ref());
+        }
+
+        match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
+            Some(idx) => {
+                let dir = &mut self.dirs[idx];
                 dir.rank = (dir.rank + by).max(0.0);
                 dir.last_accessed = now;
+                self.dirty = true;
             }
-            None => self.dirs.push(Dir {
-                path: path.into().into(),
-                rank: by.max(0.0),
-                last_accessed: now,
-            }),
+            None => self.add_unchecked(path, by.max(0.0), now),
         }
-        self.dirty = true;
+        Ok(())
     }
 
     /// Removes the directory with `path` from the store. This does not preserve
@@ -228,6 +260,11 @@ impl<'a> Database<'a> {
 
     pub fn dirs(&self) -> &[Dir<'a>] {
         &self.dirs
+    }
+
+    /// Reports whether `path` matches any of the excluded directory globs.
+    fn is_excluded(&self, path: &str) -> bool {
+        self.exclude_dirs.iter().any(|glob| glob.matches(path))
     }
 
     fn serialize(dirs: &[Dir<'_>]) -> Result<Vec<u8>> {
@@ -327,17 +364,18 @@ mod tests {
     #[test]
     fn add() {
         let data_dir = tempfile::tempdir().unwrap();
-        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
+        let target_dir = tempfile::tempdir().unwrap();
+        let path = target_dir.path().to_str().unwrap();
         let now = 946684800;
 
-        with_config(data_dir.path(), |db| {
-            db.add(path, 1.0, now);
-            db.add(path, 1.0, now);
+        with_config(data_dir.path(), Vec::new(), |db| {
+            db.add(path, 1.0, now)?;
+            db.add(path, 1.0, now)?;
             Ok(())
         })
         .unwrap();
 
-        with_config(data_dir.path(), |db| {
+        with_config(data_dir.path(), Vec::new(), |db| {
             assert_eq!(db.dirs().len(), 1);
 
             let dir = &db.dirs()[0];
@@ -358,7 +396,7 @@ mod tests {
         let contents = format!("\u{FEFF}{now:010}\t0000002.00\t{path}\n");
         fs::write(data_dir.path().join("db.txt"), contents).unwrap();
 
-        with_config(data_dir.path(), |db| {
+        with_config(data_dir.path(), Vec::new(), |db| {
             assert_eq!(db.dirs().len(), 1);
 
             let dir = &db.dirs()[0];
@@ -376,19 +414,19 @@ mod tests {
         let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
         let now = 946684800;
 
-        with_config(data_dir.path(), |db| {
-            db.add(path, 1.0, now);
+        with_config(data_dir.path(), Vec::new(), |db| {
+            db.add_unchecked(path, 1.0, now);
             Ok(())
         })
         .unwrap();
 
-        with_config(data_dir.path(), |db| {
+        with_config(data_dir.path(), Vec::new(), |db| {
             assert!(db.remove(path));
             Ok(())
         })
         .unwrap();
 
-        with_config(data_dir.path(), |db| {
+        with_config(data_dir.path(), Vec::new(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
             Ok(())

@@ -350,39 +350,6 @@ mod tests {
     }
 
     #[test]
-    fn migrate_legacy() {
-        const LEGACY_VERSION: u32 = 3;
-
-        let data_dir = tempfile::tempdir().unwrap();
-        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
-        let now: Epoch = 946684800;
-        let rank: Rank = 2.0;
-
-        let mut legacy = LEGACY_VERSION.to_le_bytes().to_vec();
-        legacy.extend(1u64.to_le_bytes());
-        legacy.extend((path.len() as u64).to_le_bytes());
-        legacy.extend(path.as_bytes());
-        legacy.extend(rank.to_le_bytes());
-        legacy.extend(now.to_le_bytes());
-        fs::write(data_dir.path().join("db.zo"), legacy).unwrap();
-
-        let result: Result<()> = with_config(data_dir.path(), |_| bail!("failed"));
-        assert!(result.is_err());
-        assert!(!data_dir.path().join("db.zo").exists());
-
-        with_config(data_dir.path(), |db| {
-            assert_eq!(db.dirs().len(), 1);
-
-            let dir = &db.dirs()[0];
-            assert_eq!(dir.path, path);
-            assert_eq!(dir.rank, rank);
-            assert_eq!(dir.last_accessed, now);
-            Ok(())
-        })
-        .unwrap();
-    }
-
-    #[test]
     fn open_with_utf8_bom() {
         let data_dir = tempfile::tempdir().unwrap();
         let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };

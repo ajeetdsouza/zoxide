@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Release binaries now come with GitHub artifact attestations.
+- Nushell: don't add to the database when history is disabled (`--no-history`).
+
+### Changed
+
+- The database is now stored as plain text in `db.txt`, which can be edited by
+  hand. An existing `db.zo` is migrated automatically and then removed.
+- `zoxide add` now removes an existing entry that matches `$_ZO_EXCLUDE_DIRS`.
+
 ### Fixed
 
 - Import: fetch atuin history in UTC instead of the local timezone.
@@ -21,6 +32,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Database: keep the file permissions of `db.txt` when saving.
 - Zsh: init no longer leaves a non-zero exit status if `compinit` has not run.
 - Tcsh: fix init, `z` and `zi` in directories with `{` or repeated spaces.
+- Import: skip entries that are not absolute paths. Empty paths used to corrupt
+  the database.
+- POSIX: fix `__zoxide_doctor: not found` errors with `--hook none` or
+  `--hook pwd`.
+- Bash: fix a false doctor warning when a terminal integration (e.g. VS Code,
+  Warp) wraps `$PROMPT_COMMAND`.
+- Bash: the hook no longer fires the `ERR` trap when `$PROMPT_COMMAND` is an
+  array.
+- Nushell: don't add the starting directory to the database when the shell
+  starts.
+- PowerShell: `_ZO_ECHO` now prints the directory after a bare `z`.
+- Fish: redraw the prompt when cancelling interactive Space-Tab completions.
+- `zi`: exit cleanly instead of panicking when stdout is closed early.
+- Import: treat empty `_Z_DATA`, `ZSHZ_DATA`, `_FASD_DATA` and `XDG_DATA_HOME`
+  as unset.
 
 ## [0.10.0] - 2026-07-04
 

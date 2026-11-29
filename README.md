@@ -424,7 +424,8 @@ Environment variables[^2] can be used for configuration. They must be set before
     | Linux / macOS / BSD | `:`       | `$HOME:$HOME/private/*` |
     | Windows             | `;`       | `$HOME;$HOME/private/*` |
 
-  - By default, this is set to `"$HOME"`.
+  - By default, this is set to `"$HOME"`. Setting this variable replaces the
+    default, so you will usually want to keep `$HOME` in your list.
 - `_ZO_FZF_OPTS`
   - Custom options to pass to [fzf] during interactive selection. See
     [`man fzf`][fzf-man] for the list of options.

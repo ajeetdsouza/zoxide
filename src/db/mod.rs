@@ -22,6 +22,8 @@ const MIN_RANK: Rank = 0.01;
 const MAX_RANK: Rank = 9_999_999.99;
 /// The byte order mark that some editors write at the start of UTF-8 files.
 const UTF8_BOM: &[u8] = "\u{FEFF}".as_bytes();
+/// Characters that the line-based database file cannot hold in a path.
+const NEWLINE_CHARS: &[char] = &['\n', '\r'];
 
 /// The directory entries, borrowing their paths from the file bytes.
 pub struct Database<'a> {
@@ -262,9 +264,9 @@ impl<'a> Database<'a> {
         &self.dirs
     }
 
-    /// Reports whether `path` matches any of the excluded directory globs.
+    /// Reports whether `path` contains a newline or matches an excluded glob.
     fn is_excluded(&self, path: &str) -> bool {
-        self.exclude_dirs.iter().any(|glob| glob.matches(path))
+        path.contains(NEWLINE_CHARS) || self.exclude_dirs.iter().any(|glob| glob.matches(path))
     }
 
     fn serialize(dirs: &[Dir<'_>]) -> Result<Vec<u8>> {

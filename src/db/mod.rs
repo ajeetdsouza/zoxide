@@ -123,7 +123,6 @@ impl<'a> Database<'a> {
         Ok(())
     }
 
-    /// Increments the rank of a directory, or creates it if it does not exist.
     pub fn add(
         &mut self,
         path: impl AsRef<str> + Into<String>,
@@ -134,9 +133,6 @@ impl<'a> Database<'a> {
             self.remove(path);
             return Ok(());
         }
-        if !Path::new(path.as_ref()).is_dir() {
-            bail!("not a directory: {}", path.as_ref());
-        }
 
         match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
             Some(idx) => {
@@ -144,7 +140,12 @@ impl<'a> Database<'a> {
                 dir.rank = (dir.rank + by).max(0.0);
                 self.dirty = true;
             }
-            None => self.add_unchecked(path, by.max(0.0), now),
+            None => {
+                if !Path::new(path.as_ref()).is_dir() {
+                    bail!("not a directory: {}", path.as_ref());
+                }
+                self.add_unchecked(path, by.max(0.0), now);
+            }
         }
         Ok(())
     }
@@ -386,6 +387,23 @@ mod tests {
             assert_eq!(dir.path, path);
             assert_eq!(dir.rank, 2.0);
             assert_eq!(dir.last_accessed, now);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn add_missing_dir() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
+        let now = 946684800;
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            db.add_unchecked(path, 2.0, now);
+            db.add(path, 1.0, now)?;
+            db.add(path, -2.0, now)?;
+            assert_eq!(db.dirs().len(), 1);
+            assert_eq!(db.dirs()[0].rank, 1.0);
             Ok(())
         })
         .unwrap();

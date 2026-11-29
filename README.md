@@ -424,7 +424,8 @@ Environment variables[^2] can be used for configuration. They must be set before
     | Linux / macOS / BSD | `:`       | `$HOME:$HOME/private/*` |
     | Windows             | `;`       | `$HOME;$HOME/private/*` |
 
-  - By default, this is set to `"$HOME"`.
+  - By default, this is set to `"$HOME"`. Setting this variable replaces the
+    default, so you will usually want to keep `$HOME` in your list.
 - `_ZO_FZF_OPTS`
   - Custom options to pass to [fzf] during interactive selection. See
     [`man fzf`][fzf-man] for the list of options.
@@ -497,7 +498,7 @@ Environment variables[^2] can be used for configuration. They must be set before
 [felix]: https://github.com/kyoheiu/felix
 [freshports]: https://www.freshports.org/sysutils/zoxide/
 [fzf-installation]: https://github.com/junegunn/fzf#installation
-[fzf-man]: https://manpages.ubuntu.com/manpages/en/man1/fzf.1.html
+[fzf-man]: https://junegunn.github.io/fzf/reference/
 [fzf]: https://github.com/junegunn/fzf
 [gentoo packages]: https://packages.gentoo.org/packages/app-shells/zoxide
 [glob]: https://man7.org/linux/man-pages/man7/glob.7.html

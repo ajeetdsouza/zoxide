@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Release binaries now come with GitHub artifact attestations.
 
+### Changed
+
+- macOS: the default data directory is now `$XDG_DATA_HOME/zoxide` or
+  `~/.local/share/zoxide`. An existing database in
+  `~/Library/Application Support/zoxide` is migrated automatically.
+
 ### Fixed
 
 - Import: fetch atuin history in UTC instead of the local timezone.

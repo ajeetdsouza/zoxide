@@ -1,8 +1,7 @@
 use anyhow::{Result, bail};
 
 use crate::cmd::{Remove, Run};
-use crate::db;
-use crate::util;
+use crate::{db, util};
 
 impl Run for Remove {
     fn run(&self) -> Result<()> {

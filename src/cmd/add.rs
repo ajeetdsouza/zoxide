@@ -3,8 +3,7 @@ use std::path::Path;
 use anyhow::{Result, bail};
 
 use crate::cmd::{Add, Run};
-use crate::db;
-use crate::{config, util};
+use crate::{config, db, util};
 
 impl Run for Add {
     fn run(&self) -> Result<()> {

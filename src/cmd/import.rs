@@ -1,8 +1,7 @@
 use anyhow::{Result, bail};
 
 use crate::cmd::{Import, ImportFrom, Run};
-use crate::db;
-use crate::import;
+use crate::{db, import};
 
 impl Run for Import {
     fn run(&self) -> Result<()> {

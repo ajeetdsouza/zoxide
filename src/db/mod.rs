@@ -58,11 +58,27 @@ pub fn with_config<R>(
             Database { path, dirs, dirty: false }
         }
         None if let Some(bytes_legacy) = read(&path_legacy)? => {
+            _ = writeln!(
+                io::stderr(),
+                "zoxide: migrating database to the new format\n  from: {}\n  to:   {}",
+                path_legacy.display(),
+                path.display()
+            );
+
             let dirs = Database::deserialize_legacy(&bytes_legacy)
                 .with_context(|| format!("could not parse database: {}", path_legacy.display()))?;
             let mut db = Database { path, dirs: Vec::new(), dirty: false };
             for dir in dirs {
                 db.add_unchecked(dir.path, dir.rank, dir.last_accessed);
+            }
+            db.save()?;
+
+            if let Err(e) = fs::remove_file(&path_legacy) {
+                _ = writeln!(
+                    io::stderr(),
+                    "zoxide: could not remove legacy database: {}: {e}",
+                    path_legacy.display()
+                );
             }
             db
         }

@@ -22,6 +22,8 @@ const MIN_RANK: Rank = 0.01;
 const MAX_RANK: Rank = 9_999_999.99;
 /// The byte order mark that some editors write at the start of UTF-8 files.
 const UTF8_BOM: &[u8] = "\u{FEFF}".as_bytes();
+/// Characters that the line-based database file cannot hold in a path.
+const NEWLINE_CHARS: &[char] = &['\n', '\r'];
 
 /// The directory entries, borrowing their paths from the file bytes.
 pub struct Database<'a> {
@@ -262,9 +264,9 @@ impl<'a> Database<'a> {
         &self.dirs
     }
 
-    /// Reports whether `path` matches any of the excluded directory globs.
+    /// Reports whether `path` contains a newline or matches an excluded glob.
     fn is_excluded(&self, path: &str) -> bool {
-        self.exclude_dirs.iter().any(|glob| glob.matches(path))
+        path.contains(NEWLINE_CHARS) || self.exclude_dirs.iter().any(|glob| glob.matches(path))
     }
 
     fn serialize(dirs: &[Dir<'_>]) -> Result<Vec<u8>> {
@@ -382,6 +384,21 @@ mod tests {
             assert_eq!(dir.path, path);
             assert_eq!(dir.rank, 2.0);
             assert_eq!(dir.last_accessed, now);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn add_rejects_newline_path() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let now = 946684800;
+
+        with_config(data_dir.path(), Vec::new(), |db| {
+            db.add("/foo\nbar", 1.0, now)?;
+            db.add_update("/foo\rbar", 1.0, now)?;
+            db.add_unchecked("/foo\nbar", 1.0, now);
+            assert!(db.dirs().is_empty());
             Ok(())
         })
         .unwrap();

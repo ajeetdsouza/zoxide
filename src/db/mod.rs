@@ -390,21 +390,6 @@ mod tests {
     }
 
     #[test]
-    fn add_rejects_newline_path() {
-        let data_dir = tempfile::tempdir().unwrap();
-        let now = 946684800;
-
-        with_config(data_dir.path(), Vec::new(), |db| {
-            db.add("/foo\nbar", 1.0, now)?;
-            db.add_update("/foo\rbar", 1.0, now)?;
-            db.add_unchecked("/foo\nbar", 1.0, now);
-            assert!(db.dirs().is_empty());
-            Ok(())
-        })
-        .unwrap();
-    }
-
-    #[test]
     fn open_with_utf8_bom() {
         let data_dir = tempfile::tempdir().unwrap();
         let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };

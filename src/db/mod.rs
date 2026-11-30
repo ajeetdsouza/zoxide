@@ -36,20 +36,22 @@ pub struct Database<'a> {
 /// Runs `f` on the database, then saves it if `f` succeeded and changed it.
 pub fn with<R>(f: impl FnOnce(&mut Database<'_>) -> Result<R>) -> Result<R> {
     let data_dir = config::data_dir()?;
+    let data_dir_legacy = config::data_dir_legacy()?;
     let exclude_dirs = config::exclude_dirs()?;
-    with_config(data_dir, exclude_dirs, f)
+    with_config(data_dir, data_dir_legacy, exclude_dirs, f)
 }
 
 /// Runs `f` on the database in `data_dir`, then saves it like [`with`].
 pub fn with_config<R>(
     data_dir: impl AsRef<Path>,
+    data_dir_legacy: impl AsRef<Path>,
     exclude_dirs: Vec<Pattern>,
     f: impl FnOnce(&mut Database<'_>) -> Result<R>,
 ) -> Result<R> {
     let data_dir = data_dir.as_ref();
     let path = data_dir.join("db.txt");
     let path = fs::canonicalize(&path).unwrap_or(path);
-    let path_legacy = data_dir.join("db.zo");
+    let path_legacy = data_dir_legacy.as_ref().join("db.zo");
 
     let bytes = read(&path)?;
     if bytes.is_none() {
@@ -370,14 +372,14 @@ mod tests {
         let path = target_dir.path().to_str().unwrap();
         let now = 946684800;
 
-        with_config(data_dir.path(), Vec::new(), |db| {
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             db.add(path, 1.0, now)?;
             db.add(path, 1.0, now)?;
             Ok(())
         })
         .unwrap();
 
-        with_config(data_dir.path(), Vec::new(), |db| {
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert_eq!(db.dirs().len(), 1);
 
             let dir = &db.dirs()[0];
@@ -398,7 +400,7 @@ mod tests {
         let contents = format!("\u{FEFF}{now:010}\t0000002.00\t{path}\n");
         fs::write(data_dir.path().join("db.txt"), contents).unwrap();
 
-        with_config(data_dir.path(), Vec::new(), |db| {
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert_eq!(db.dirs().len(), 1);
 
             let dir = &db.dirs()[0];
@@ -416,19 +418,19 @@ mod tests {
         let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
         let now = 946684800;
 
-        with_config(data_dir.path(), Vec::new(), |db| {
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             db.add_unchecked(path, 1.0, now);
             Ok(())
         })
         .unwrap();
 
-        with_config(data_dir.path(), Vec::new(), |db| {
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert!(db.remove(path));
             Ok(())
         })
         .unwrap();
 
-        with_config(data_dir.path(), Vec::new(), |db| {
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
             Ok(())

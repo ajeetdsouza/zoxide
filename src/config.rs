@@ -8,15 +8,37 @@ use glob::Pattern;
 use crate::db::Rank;
 
 pub fn data_dir() -> Result<PathBuf> {
+    data_dir_from(data_local_dir)
+}
+
+/// Finds the directory where older versions of zoxide stored the database.
+pub fn data_dir_legacy() -> Result<PathBuf> {
+    data_dir_from(dirs::data_local_dir)
+}
+
+/// Finds the zoxide data directory under the base directory from `base_dir`.
+fn data_dir_from(base_dir: fn() -> Option<PathBuf>) -> Result<PathBuf> {
     let dir = match env::var_os("_ZO_DATA_DIR") {
         Some(path) => PathBuf::from(path),
-        None => dirs::data_local_dir()
+        None => base_dir()
             .context("could not find data directory, please set _ZO_DATA_DIR manually")?
             .join("zoxide"),
     };
 
     ensure!(dir.is_absolute(), "_ZO_DATA_DIR must be an absolute path");
     Ok(dir)
+}
+
+/// Finds the base directory for user data, using XDG paths on macOS too.
+fn data_local_dir() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+            .or_else(|| dirs::home_dir().map(|home| home.join(".local/share")))
+    } else {
+        dirs::data_local_dir()
+    }
 }
 
 pub fn echo() -> bool {

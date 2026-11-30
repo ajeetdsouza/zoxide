@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hand. An existing `db.zo` is migrated automatically and then removed.
 - `zoxide add` now removes an existing entry that matches `$_ZO_EXCLUDE_DIRS`.
 
+### Changed
+
+- macOS: the default data directory is now `$XDG_DATA_HOME/zoxide` or
+  `~/.local/share/zoxide`. An existing database in
+  `~/Library/Application Support/zoxide` is migrated automatically.
+
 ### Fixed
 
 - Import: fetch atuin history in UTC instead of the local timezone.

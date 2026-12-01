@@ -85,7 +85,15 @@ function __zoxide_z
         __zoxide_cd -- $argv[2]
     else
         set -l result (command zoxide query --exclude (__zoxide_pwd) -- $argv)
-        and __zoxide_cd $result
+        set -l query_status $status
+        if test $query_status -eq 0
+            # `string replace` exits 1 when the pattern is absent. That must not
+            # cancel the cd; only a failed query does.
+            set result (string replace -r '\r$' '' -- $result)
+            __zoxide_cd $result
+        else
+            return $query_status
+        end
     end
 end
 
@@ -101,7 +109,9 @@ function __zoxide_z_complete
         # If the last argument is empty, use interactive selection.
         set -l query $tokens[2..-1]
         set -l result (command zoxide query --exclude (__zoxide_pwd) --interactive -- $query 2>/dev/null)
-        if test $status -eq 0
+        set -l query_status $status
+        if test $query_status -eq 0
+            set result (string replace -r '\r$' '' -- $result)
             builtin commandline --replace -- "{{ cmd.unwrap_or("cd") }} "(string escape -- $result)
             builtin commandline --function repaint execute
         else
@@ -114,7 +124,14 @@ complete --command __zoxide_z --no-files --arguments '(__zoxide_z_complete)'
 # Jump to a directory using interactive search.
 function __zoxide_zi
     set -l result (command zoxide query --interactive -- $argv)
-    and __zoxide_cd $result
+    set -l query_status $status
+    if test $query_status -eq 0
+        # `string replace` exits 1 when there is no trailing CR. Ignore that.
+        set result (string replace -r '\r$' '' -- $result)
+        __zoxide_cd $result
+    else
+        return $query_status
+    end
 end
 
 {{ section }}

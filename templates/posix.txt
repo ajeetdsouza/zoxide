@@ -37,6 +37,10 @@ __zoxide_cd() {
     \command cd -- "$@" {%- if echo %} && __zoxide_pwd {%- endif %}
 }
 
+# Carriage return. Command substitution keeps a trailing CR when WSL interop
+# or a pty turns zoxide's newline into CRLF. `$'\r'` is not POSIX.
+__zoxide_cr=$(printf '\r')
+
 {{ section }}
 # Hook configuration for zoxide.
 #
@@ -111,6 +115,7 @@ __zoxide_z() {
         __zoxide_cd "$2"
     else
         __zoxide_result="$(\command zoxide query --exclude "$(__zoxide_pwd || \command true)" -- "$@")" &&
+            __zoxide_result="${__zoxide_result%"${__zoxide_cr}"}" && # CRLF leaves a trailing CR
             __zoxide_cd "${__zoxide_result}"
     fi
 }
@@ -118,7 +123,9 @@ __zoxide_z() {
 # Jump to a directory using interactive search.
 __zoxide_zi() {
     __zoxide_doctor
-    __zoxide_result="$(\command zoxide query --interactive -- "$@")" && __zoxide_cd "${__zoxide_result}"
+    __zoxide_result="$(\command zoxide query --interactive -- "$@")" &&
+        __zoxide_result="${__zoxide_result%"${__zoxide_cr}"}" && # CRLF leaves a trailing CR
+        __zoxide_cd "${__zoxide_result}"
 }
 
 {{ section }}

@@ -344,3 +344,28 @@ mod tests {
             .stderr("");
     }
 }
+
+#[cfg(test)]
+mod unit_tests {
+    use askama::Template;
+
+    use super::*;
+
+    #[test]
+    fn bash_cygpath_guard_matches_target_os() {
+        for resolve_symlinks in [false, true] {
+            let opts = Opts { cmd: None, hook: InitHook::Prompt, echo: false, resolve_symlinks };
+            let source = Bash(&opts).render().unwrap();
+            let pwd = if resolve_symlinks { "\\builtin pwd -P" } else { "\\builtin pwd -L" };
+
+            assert!(source.contains("function __zoxide_pwd()"));
+            assert!(source.contains(pwd));
+            if cfg!(windows) {
+                assert!(source.contains("if \\command -v cygpath >/dev/null; then"));
+                assert!(source.contains("\\command cygpath -w"));
+            } else {
+                assert!(!source.contains("cygpath"));
+            }
+        }
+    }
+}

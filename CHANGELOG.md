@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-03
 
 ### Added
 
@@ -18,10 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The database is now stored as plain text in `db.txt`, which can be edited by
   hand. An existing `db.zo` is migrated automatically and then removed.
-- `zoxide add` now removes an existing entry that matches `$_ZO_EXCLUDE_DIRS`.
-
-### Changed
-
 - macOS: the default data directory is now `$XDG_DATA_HOME/zoxide` or
   `~/.local/share/zoxide`. An existing database in
   `~/Library/Application Support/zoxide` is migrated automatically.
@@ -632,6 +628,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions pipeline to build and upload releases.
 - Add support for Zsh.
 
+[0.11.0]: https://github.com/ajeetdsouza/zoxide/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ajeetdsouza/zoxide/compare/v0.9.9...v0.10.0
 [0.9.9]: https://github.com/ajeetdsouza/zoxide/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/ajeetdsouza/zoxide/compare/v0.9.7...v0.9.8

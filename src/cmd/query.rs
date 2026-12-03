@@ -64,12 +64,12 @@ impl Query {
     }
 
     fn query_list<'a>(&self, stream: impl Iterator<Item = Dir<'a>>, now: Epoch) -> Result<()> {
-        let handle = &mut io::stdout().lock();
+        let mut handle = io::BufWriter::new(io::stdout().lock());
         for dir in stream.filter(|dir| Some(dir.path.as_ref()) != self.exclude.as_deref()) {
             let dir = if self.score { dir.display().with_score(now) } else { dir.display() };
             writeln!(handle, "{dir}").pipe_exit("stdout")?;
         }
-        Ok(())
+        handle.flush().pipe_exit("stdout")
     }
 
     fn query_first<'a>(&self, stream: impl Iterator<Item = Dir<'a>>, now: Epoch) -> Result<()> {

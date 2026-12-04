@@ -411,11 +411,11 @@ Environment variables[^2] can be used for configuration. They must be set before
   - Specifies the directory in which the database is stored.
   - The default value varies across OSes:
 
-    | OS          | Path                                                   | Example                                           |
-    | ----------- | ------------------------------------------------------ | ------------------------------------------------- |
-    | Linux / BSD | `$XDG_DATA_HOME/zoxide` or `$HOME/.local/share/zoxide` | `/home/alice/.local/share/zoxide`                 |
-    | macOS       | `$HOME/Library/Application Support/zoxide`             | `/Users/Alice/Library/Application Support/zoxide` |
-    | Windows     | `%LOCALAPPDATA%\zoxide`                                | `C:\Users\Alice\AppData\Local\zoxide`             |
+    | OS          | Path                                                   | Example                               |
+    | ----------- | ------------------------------------------------------ | ------------------------------------- |
+    | Linux / BSD | `$XDG_DATA_HOME/zoxide` or `$HOME/.local/share/zoxide` | `/home/alice/.local/share/zoxide`     |
+    | macOS       | `$XDG_DATA_HOME/zoxide` or `$HOME/.local/share/zoxide` | `/Users/Alice/.local/share/zoxide`    |
+    | Windows     | `%LOCALAPPDATA%\zoxide`                                | `C:\Users\Alice\AppData\Local\zoxide` |
 
 - `_ZO_ECHO`
   - When set to 1, `z` will print the matched directory before navigating to
@@ -430,7 +430,8 @@ Environment variables[^2] can be used for configuration. They must be set before
     | Linux / macOS / BSD | `:`       | `$HOME:$HOME/private/*` |
     | Windows             | `;`       | `$HOME;$HOME/private/*` |
 
-  - By default, this is set to `"$HOME"`.
+  - By default, this is set to `"$HOME"`. Setting this variable replaces the
+    default, so you will usually want to keep `$HOME` in your list.
 - `_ZO_FZF_OPTS`
   - Custom options to pass to [fzf] during interactive selection. See
     [`man fzf`][fzf-man] for the list of options.

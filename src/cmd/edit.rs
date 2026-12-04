@@ -3,23 +3,21 @@ use std::io::{self, Write};
 use anyhow::Result;
 
 use crate::cmd::{Edit, EditCommand, Run};
-use crate::db::Database;
+use crate::db;
 use crate::error::BrokenPipeHandler;
 use crate::util::{self, Fzf, FzfChild};
 
 impl Run for Edit {
     fn run(&self) -> Result<()> {
         let now = util::current_time()?;
-        let db = &mut Database::open()?;
-
-        match &self.cmd {
+        db::with(|db| match &self.cmd {
             Some(cmd) => {
                 match cmd {
-                    EditCommand::Decrement { path } => db.add(path, -1.0, now),
+                    EditCommand::Decrement { path } => db.add(path, -1.0, now)?,
                     EditCommand::Delete { path } => {
                         db.remove(path);
                     }
-                    EditCommand::Increment { path } => db.add(path, 1.0, now),
+                    EditCommand::Increment { path } => db.add(path, 1.0, now)?,
                     EditCommand::Reload => {}
                 }
                 db.save()?;
@@ -37,7 +35,7 @@ impl Run for Edit {
                 Self::get_fzf()?.wait()?;
                 Ok(())
             }
-        }
+        })
     }
 }
 

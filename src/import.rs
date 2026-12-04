@@ -13,7 +13,7 @@ mod z_lua;
 mod zsh_z;
 
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
@@ -48,20 +48,16 @@ pub(crate) struct ImportError {
 /// format. Doesn't abort on per-record errors — bad rows are skipped, the
 /// rest of the import continues. After the iteration completes successfully,
 /// the database is deduplicated and aged.
-pub(crate) fn run(importer: &impl Importer, db: &mut Database) -> Result<()> {
-    let exclude_dirs = config::exclude_dirs()?;
-
+pub(crate) fn run(importer: &impl Importer, db: &mut Database<'_>) -> Result<()> {
     let stderr = io::stderr();
     let mut stderr = stderr.lock();
 
     for entry in importer.dirs()? {
         match entry {
-            Ok(dir) => {
-                if exclude_dirs.iter().any(|glob| glob.matches(&dir.path)) {
-                    continue;
-                }
-                db.add_unchecked(dir.path, dir.rank, dir.last_accessed);
+            Ok(dir) if Path::new(&*dir.path).is_relative() => {
+                _ = writeln!(stderr, "skipping relative path: {:?}", dir.path);
             }
+            Ok(dir) => db.add_unchecked(dir.path, dir.rank, dir.last_accessed),
             Err(e) => {
                 let location = match &e.path {
                     Some(path) => format!("{}:{}", path.display(), e.line_num),

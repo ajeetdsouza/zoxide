@@ -49,6 +49,16 @@ function global:__zoxide_cd($dir, $literal) {
 {%- endif %}
 }
 
+# Drop a trailing CR. Some hosts turn zoxide's newline into CRLF.
+function global:__zoxide_strip_cr($text) {
+    if ($text -is [System.String]) {
+        $text.TrimEnd("`r")
+    }
+    else {
+        $text
+    }
+}
+
 {{ section }}
 # Hook configuration for zoxide.
 #
@@ -127,7 +137,7 @@ function global:__zoxide_z {
             $result = __zoxide_bin query "--" @args
         }
         if ($LASTEXITCODE -eq 0) {
-            __zoxide_cd $result $true
+            __zoxide_cd (__zoxide_strip_cr $result) $true
         }
     }
 }
@@ -136,7 +146,7 @@ function global:__zoxide_z {
 function global:__zoxide_zi {
     $result = __zoxide_bin query -i "--" @args
     if ($LASTEXITCODE -eq 0) {
-        __zoxide_cd $result $true
+        __zoxide_cd (__zoxide_strip_cr $result) $true
     }
 }
 

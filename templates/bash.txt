@@ -132,6 +132,7 @@ function __zoxide_z() {
         \builtin local result
         # shellcheck disable=SC2312
         result="$(\command zoxide query --exclude "$(__zoxide_pwd)" -- "$@")" &&
+            result="${result%$'\r'}" && # CRLF leaves a trailing CR
             __zoxide_cd "${result}"
     fi
 }
@@ -140,7 +141,10 @@ function __zoxide_z() {
 function __zoxide_zi() {
     __zoxide_doctor
     \builtin local result
-    result="$(\command zoxide query --interactive -- "$@")" && __zoxide_cd "${result}"
+    # shellcheck disable=SC2312
+    result="$(\command zoxide query --interactive -- "$@")" &&
+        result="${result%$'\r'}" && # CRLF leaves a trailing CR
+        __zoxide_cd "${result}"
 }
 
 {{ section }}
@@ -188,6 +192,7 @@ if [[ ${BASH_VERSINFO[0]:-0} -eq 4 && ${BASH_VERSINFO[1]:-0} -ge 4 || ${BASH_VER
         elif [[ -z ${COMP_WORDS[-1]} ]]; then
             # shellcheck disable=SC2312
             if __zoxide_result="$(\command zoxide query --exclude "$(__zoxide_pwd)" --interactive -- "{{ "${COMP_WORDS[@]:1:${#COMP_WORDS[@]}-2}" }}" 2>/dev/null)"; then
+                __zoxide_result="${__zoxide_result%$'\r'}"
                 # In case the terminal does not respond to \e[5n or another
                 # mechanism steals the response, it is still worth completing
                 # the directory in the command line.

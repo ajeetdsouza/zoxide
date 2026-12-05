@@ -50,14 +50,34 @@ else\
         cd "$__zoxide_args[1]"\
     else\
         set __zoxide_pwd = "`{{ pwd_cmd }}`"\
-        set __zoxide_result = "`zoxide query --exclude '"'"'$__zoxide_pwd'"'"' -- $__zoxide_args`" && cd "$__zoxide_result"\
+        set __zoxide_tmp = "`mktemp`"\
+        zoxide query --exclude "$__zoxide_pwd" -- $__zoxide_args >! "$__zoxide_tmp"\
+        set __zoxide_qs = $status\
+        if ($__zoxide_qs == 0) then\
+            sh -c '"'"'IFS= read -r line; cr=$(printf "\r"); printf "%s" "${line%"$cr"}"'"'"' < "$__zoxide_tmp" >! "$__zoxide_tmp.s"\
+            set __zoxide_result = "`cat $__zoxide_tmp.s`"\
+            cd "$__zoxide_result"\
+            set __zoxide_qs = $status\
+        endif\
+        rm -f "$__zoxide_tmp" "$__zoxide_tmp.s"\
+        sh -c "exit $__zoxide_qs"\
     endif\
 endif'
 
 # Jump to a directory using interactive search.
 alias __zoxide_zi 'set __zoxide_args = (\!*)\
 set __zoxide_pwd = "`{{ pwd_cmd }}`"\
-set __zoxide_result = "`zoxide query --exclude '"'"'$__zoxide_pwd'"'"' --interactive -- $__zoxide_args`" && cd "$__zoxide_result"'
+set __zoxide_tmp = "`mktemp`"\
+zoxide query --exclude "$__zoxide_pwd" --interactive -- $__zoxide_args >! "$__zoxide_tmp"\
+set __zoxide_qs = $status\
+if ($__zoxide_qs == 0) then\
+    sh -c '"'"'IFS= read -r line; cr=$(printf "\r"); printf "%s" "${line%"$cr"}"'"'"' < "$__zoxide_tmp" >! "$__zoxide_tmp.s"\
+    set __zoxide_result = "`cat $__zoxide_tmp.s`"\
+    cd "$__zoxide_result"\
+    set __zoxide_qs = $status\
+endif\
+rm -f "$__zoxide_tmp" "$__zoxide_tmp.s"\
+sh -c "exit $__zoxide_qs"'
 
 {{ section }}
 # Commands for zoxide. Disable these using --no-cmd.

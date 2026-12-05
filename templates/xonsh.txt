@@ -43,6 +43,15 @@ def __zoxide_pwd() -> str:
     return pwd
 
 
+def __zoxide_decode(stdout: bytes | str | None) -> str:
+    """Turn zoxide output into a path, dropping a trailing CRLF."""
+    if stdout is None:
+        return ""
+    if isinstance(stdout, bytes):
+        stdout = stdout.decode("utf-8")
+    return stdout.rstrip("\r\n")
+
+
 def __zoxide_cd(path: str | bytes | None = None) -> None:
     """cd + custom logic based on the value of _ZO_ECHO."""
     if path is None:
@@ -133,8 +142,7 @@ def __zoxide_z(args: list[str]) -> None:
         except subprocess.CalledProcessError as exc:
             raise ZoxideSilentException() from exc
 
-        result = cmd.stdout[:-1]
-        __zoxide_cd(result)
+        __zoxide_cd(__zoxide_decode(cmd.stdout))
 
 
 @__zoxide_errhandler
@@ -151,8 +159,7 @@ def __zoxide_zi(args: list[str]) -> None:
     except subprocess.CalledProcessError as exc:
         raise ZoxideSilentException() from exc
 
-    result = cmd.stdout[:-1]
-    __zoxide_cd(result)
+    __zoxide_cd(__zoxide_decode(cmd.stdout))
 
 
 {{ section }}

@@ -3,6 +3,7 @@
 
 use builtin
 use path
+use str
 
 {{ section }}
 # Utility functions for zoxide.
@@ -58,6 +59,8 @@ fn __zoxide_z {|@rest|
             set path = (zoxide query --exclude $pwd -- $@rest)
         } catch {
         } else {
+            # Drop one trailing CR. `tr -d` would also delete a CR inside the path.
+            set path = (str:trim-suffix $path "\r")
             __zoxide_cd $path
         }
     }
@@ -71,6 +74,8 @@ fn __zoxide_zi {|@rest|
         set path = (zoxide query --interactive -- $@rest)
     } catch {
     } else {
+        # Drop one trailing CR. `tr -d` would also delete a CR inside the path.
+        set path = (str:trim-suffix $path "\r")
         __zoxide_cd $path
     }
 }

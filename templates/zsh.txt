@@ -98,7 +98,9 @@ function __zoxide_z() {
     else
         \builtin local result
         # shellcheck disable=SC2312
-        result="$(\command zoxide query --exclude "$(__zoxide_pwd)" -- "$@")" && __zoxide_cd "${result}"
+        result="$(\command zoxide query --exclude "$(__zoxide_pwd)" -- "$@")" &&
+            result="${result%$'\r'}" && # CRLF leaves a trailing CR
+            __zoxide_cd "${result}"
     fi
 }
 
@@ -106,7 +108,10 @@ function __zoxide_z() {
 function __zoxide_zi() {
     __zoxide_doctor
     \builtin local result
-    result="$(\command zoxide query --interactive -- "$@")" && __zoxide_cd "${result}"
+    # shellcheck disable=SC2312
+    result="$(\command zoxide query --interactive -- "$@")" &&
+        result="${result%$'\r'}" && # CRLF leaves a trailing CR
+        __zoxide_cd "${result}"
 }
 
 {{ section }}
@@ -147,6 +152,7 @@ if [[ -o zle ]]; then
             # Show completions for Space-Tab.
             # shellcheck disable=SC2086
             __zoxide_result="$(\command zoxide query --exclude "$(__zoxide_pwd || \builtin true)" --interactive -- ${words[2,-1]} 2>/dev/null)" || __zoxide_result=''
+            __zoxide_result="${__zoxide_result%$'\r'}"
 
             # Set a result to ensure completion doesn't re-run
             compadd -Q -S "" -- ""

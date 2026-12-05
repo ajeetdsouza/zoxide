@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shell init: strip a trailing carriage return from `zoxide query` results so
+  `z` can enter the directory when stdout is CRLF (WSL interop, pty).
 - Import: fetch atuin history in UTC instead of the local timezone.
 - Bash/Zsh: fix `z` failing on Cygwin/MSYS2 due to `cygpath` being passed a bad string.
 - Nushell: `z` now handles relative paths through symlinked directories.

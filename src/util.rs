@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -243,8 +243,75 @@ fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
 }
 
 pub fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf> {
-    dunce::canonicalize(&path)
-        .with_context(|| format!("could not resolve path: {}", path.as_ref().display()))
+    let path = dunce::canonicalize(&path)
+        .with_context(|| format!("could not resolve path: {}", path.as_ref().display()))?;
+    #[cfg(windows)]
+    let path = simplify_unc_path(path);
+    Ok(path)
+}
+
+fn get_unc_path(server: &OsStr, share: &OsStr) -> PathBuf {
+    let mut path = OsString::from(r"\\");
+    path.push(server);
+    path.push(r"\");
+    path.push(share);
+    path.push(r"\");
+    path.into()
+}
+
+#[cfg(windows)]
+fn simplify_unc_path(path: PathBuf) -> PathBuf {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Prefix;
+
+    let mut components = path.components();
+    let (server, share) = match components.next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::VerbatimUNC(server, share) if !server.is_empty() && !share.is_empty() => {
+                (server, share)
+            }
+            _ => return path,
+        },
+        _ => return path,
+    };
+
+    let mut simplified = get_unc_path(server, share);
+    for component in components {
+        match component {
+            Component::RootDir => {}
+            Component::Normal(part) => {
+                if !is_safe_win32_component(part) {
+                    return path;
+                }
+                simplified.push(part);
+            }
+            _ => return path,
+        }
+    }
+
+    // Keep the verbatim prefix for extended-length paths (>= MAX_PATH).
+    if simplified.as_os_str().encode_wide().count() >= 260 {
+        return path;
+    }
+
+    simplified
+}
+
+#[cfg(windows)]
+fn is_safe_win32_component(part: &OsStr) -> bool {
+    let bytes = part.as_encoded_bytes();
+    if bytes.is_empty() || matches!(bytes.last(), Some(b'.' | b' ')) {
+        return false;
+    }
+    let stem = bytes.split(|&b| b == b'.').next().unwrap_or(bytes);
+    let is_reserved = stem.eq_ignore_ascii_case(b"CON")
+        || stem.eq_ignore_ascii_case(b"PRN")
+        || stem.eq_ignore_ascii_case(b"AUX")
+        || stem.eq_ignore_ascii_case(b"NUL")
+        || (stem.len() == 4
+            && (stem[..3].eq_ignore_ascii_case(b"COM") || stem[..3].eq_ignore_ascii_case(b"LPT"))
+            && matches!(stem[3], b'1'..=b'9'));
+    !is_reserved
 }
 
 pub fn current_dir() -> Result<PathBuf> {
@@ -297,6 +364,26 @@ pub fn resolve_path(path: impl AsRef<Path>) -> Result<PathBuf> {
             format!(r"{}:\", drive_letter as char).into()
         }
 
+        fn get_root_path(path: impl AsRef<Path>) -> Option<PathBuf> {
+            let path = path.as_ref();
+            let mut components = path.components();
+
+            match components.next() {
+                Some(Component::Prefix(prefix)) => match prefix.kind() {
+                    Prefix::Disk(drive_letter) | Prefix::VerbatimDisk(drive_letter) => {
+                        Some(get_drive_path(drive_letter))
+                    }
+                    Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share)
+                        if !server.is_empty() && !share.is_empty() =>
+                    {
+                        Some(get_unc_path(server, share))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+
         fn get_drive_relative(drive_letter: u8) -> Result<PathBuf> {
             let path = current_dir()?;
             if Some(drive_letter) == get_drive_letter(&path) {
@@ -333,20 +420,37 @@ pub fn resolve_path(path: impl AsRef<Path>) -> Result<PathBuf> {
                     base_path = get_drive_path(drive_letter);
                     stack.extend(base_path.components());
                 }
+                Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share)
+                    if !server.is_empty() && !share.is_empty() =>
+                {
+                    components.next();
+                    if components.peek() == Some(&Component::RootDir) {
+                        components.next();
+                    }
+
+                    base_path = get_unc_path(server, share);
+                    stack.extend(base_path.components());
+                }
                 _ => bail!("invalid path: {}", path.display()),
             },
             Some(Component::RootDir) => {
                 components.next();
 
                 let current_dir = env::current_dir()?;
-                let drive_letter = get_drive_letter(&current_dir).with_context(|| {
-                    format!("could not get drive letter: {}", current_dir.display())
+                base_path = get_root_path(&current_dir).with_context(|| {
+                    format!("could not get root path: {}", current_dir.display())
                 })?;
-                base_path = get_drive_path(drive_letter);
                 stack.extend(base_path.components());
             }
             _ => {
-                base_path = current_dir()?;
+                #[cfg(windows)]
+                {
+                    base_path = simplify_unc_path(current_dir()?);
+                }
+                #[cfg(not(windows))]
+                {
+                    base_path = current_dir()?;
+                }
                 stack.extend(base_path.components());
             }
         }
@@ -363,7 +467,7 @@ pub fn resolve_path(path: impl AsRef<Path>) -> Result<PathBuf> {
             Component::Normal(_) => stack.push(component),
             Component::CurDir => {}
             Component::ParentDir => {
-                if stack.last() != Some(&Component::RootDir) {
+                if !matches!(stack.last(), Some(Component::RootDir | Component::Prefix(_))) {
                     stack.pop();
                 }
             }
@@ -398,5 +502,57 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "new");
         let mode = fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case(r"\\NAS\Share", r"\\NAS\Share\")]
+    #[case(r"\\NAS\Share\", r"\\NAS\Share\")]
+    #[case(r"\\NAS\Share\foo\bar", r"\\NAS\Share\foo\bar")]
+    #[case(r"\\NAS\Share\foo\.\bar\..\baz", r"\\NAS\Share\foo\baz")]
+    #[case(r"\\NAS\Share\foo\..\..", r"\\NAS\Share\")]
+    #[case(r"//NAS/Share/foo/bar", r"\\NAS\Share\foo\bar")]
+    #[case(r"\\wsl$\fedoraremix", r"\\wsl$\fedoraremix\")]
+    #[case(r"\\wsl$\fedoraremix\home\user", r"\\wsl$\fedoraremix\home\user")]
+    #[case(r"\\?\UNC\NAS\Share", r"\\NAS\Share\")]
+    #[case(r"\\?\UNC\NAS\Share\foo\bar", r"\\NAS\Share\foo\bar")]
+    #[case(r"\\?\UNC\wsl$\fedoraremix\home\..\etc", r"\\wsl$\fedoraremix\etc")]
+    fn resolve_unc_path(#[case] input: &str, #[case] expected: &str) {
+        let resolved = resolve_path(input).unwrap();
+        assert_eq!(resolved, Path::new(expected));
+    }
+
+    #[test]
+    fn resolve_incomplete_unc_path_fails() {
+        assert!(resolve_path(r"\\?\UNC\").is_err());
+        assert!(resolve_path(r"\\?\UNC\NAS").is_err());
+        assert!(resolve_path(r"\\?\UNC\NAS\").is_err());
+        assert!(resolve_path(r"\\.\COM1").is_err());
+    }
+
+    #[rstest]
+    #[case(r"\\?\UNC\NAS\Share", r"\\NAS\Share\")]
+    #[case(r"\\?\UNC\NAS\Share\foo\bar", r"\\NAS\Share\foo\bar")]
+    #[case(r"\\?\UNC\wsl$\fedoraremix\home\user", r"\\wsl$\fedoraremix\home\user")]
+    #[case(r"\\?\UNC\NAS\Share\CON\sub", r"\\?\UNC\NAS\Share\CON\sub")]
+    #[case(r"\\?\UNC\NAS\Share\trailing.", r"\\?\UNC\NAS\Share\trailing.")]
+    #[case(r"\\?\UNC\NAS\Share\trailing ", r"\\?\UNC\NAS\Share\trailing ")]
+    #[case(r"C:\Users\test", r"C:\Users\test")]
+    fn simplify_verbatim_unc_path(#[case] input: &str, #[case] expected: &str) {
+        let simplified = simplify_unc_path(PathBuf::from(input));
+        assert_eq!(simplified, Path::new(expected));
+    }
+
+    #[test]
+    fn simplify_unc_path_preserves_long_paths() {
+        let long_path = format!(r"\\?\UNC\NAS\Share\{}", "a".repeat(250));
+        let simplified = simplify_unc_path(PathBuf::from(&long_path));
+        assert_eq!(simplified, Path::new(&long_path));
     }
 }

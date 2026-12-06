@@ -3,25 +3,27 @@ use std::ops::Range;
 use std::path::Path;
 use std::{fs, path};
 
-use glob::Pattern;
-
 use crate::db::{Database, Dir, Epoch};
 use crate::util::{self, MONTH};
 
-pub struct Stream<'a> {
-    db: &'a mut Database,
+/// Yields matching directories from highest to lowest score, removing stale
+/// ones.
+pub fn stream<'a>(db: &mut Database<'a>, options: StreamOptions) -> impl Iterator<Item = Dir<'a>> {
+    db.sort_by_score(options.now);
+    let idxs = (0..db.dirs().len()).rev();
+    Stream { db, idxs, options }
+}
+
+struct Stream<'a, 'b> {
+    db: &'a mut Database<'b>,
     idxs: Rev<Range<usize>>,
     options: StreamOptions,
 }
 
-impl<'a> Stream<'a> {
-    pub fn new(db: &'a mut Database, options: StreamOptions) -> Self {
-        db.sort_by_score(options.now);
-        let idxs = (0..db.dirs().len()).rev();
-        Stream { db, idxs, options }
-    }
+impl<'b> Iterator for Stream<'_, 'b> {
+    type Item = Dir<'b>;
 
-    pub fn next(&mut self) -> Option<&Dir<'_>> {
+    fn next(&mut self) -> Option<Dir<'b>> {
         while let Some(idx) = self.idxs.next() {
             let dir = &self.db.dirs()[idx];
 
@@ -46,13 +48,14 @@ impl<'a> Stream<'a> {
                 continue;
             }
 
-            let dir = &self.db.dirs()[idx];
-            return Some(dir);
+            return Some(dir.clone());
         }
 
         None
     }
+}
 
+impl Stream<'_, '_> {
     fn filter_by_base_dir(&self, path: &str) -> bool {
         match &self.options.base_dir {
             Some(base_dir) => Path::new(path).starts_with(base_dir),
@@ -61,7 +64,7 @@ impl<'a> Stream<'a> {
     }
 
     fn filter_by_exclude(&self, path: &str) -> bool {
-        !self.options.exclude.iter().any(|pattern| pattern.matches(path))
+        !self.db.is_excluded(path)
     }
 
     fn filter_by_exists(&self, path: &str) -> bool {
@@ -113,9 +116,6 @@ pub struct StreamOptions {
     /// Only directories matching these keywords will be returned.
     keywords: Vec<String>,
 
-    /// Directories that match any of these globs will be lazily removed.
-    exclude: Vec<Pattern>,
-
     /// Directories will only be returned if they exist on the filesystem.
     exists: bool,
 
@@ -136,7 +136,6 @@ impl StreamOptions {
         StreamOptions {
             now,
             keywords: Vec::new(),
-            exclude: Vec::new(),
             exists: false,
             resolve_symlinks: false,
             ttl: now.saturating_sub(3 * MONTH),
@@ -150,11 +149,6 @@ impl StreamOptions {
         I::Item: AsRef<str>,
     {
         self.keywords = keywords.into_iter().map(util::to_lowercase).collect();
-        self
-    }
-
-    pub fn with_exclude(mut self, exclude: Vec<Pattern>) -> Self {
-        self.exclude = exclude;
         self
     }
 
@@ -203,9 +197,14 @@ mod tests {
     #[case(&["/foo/", "/bar"], "/foo/bar", false)]
     #[case(&["/foo/", "/bar"], "/foo/baz/bar", true)]
     fn query(#[case] keywords: &[&str], #[case] path: &str, #[case] is_match: bool) {
-        let db = &mut Database::new(PathBuf::new(), Vec::new(), |_| Vec::new(), false);
+        let db = &mut Database {
+            path: PathBuf::new(),
+            dirs: Vec::new(),
+            dirty: false,
+            exclude_dirs: Vec::new(),
+        };
         let options = StreamOptions::new(0).with_keywords(keywords.iter());
-        let stream = Stream::new(db, options);
+        let stream = Stream { db, idxs: (0..0).rev(), options };
         assert_eq!(is_match, stream.filter_by_keywords(path));
     }
 }

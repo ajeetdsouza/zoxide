@@ -61,8 +61,8 @@ l l.
 \fB/home/alice/.local/share/zoxide\fR
 T}
     \fBmacOS\fR|T{
-\fB$HOME/Library/Application Support/zoxide\fR, eg.
-\fB/Users/Alice/Library/Application Support/zoxide\fR
+\fB$XDG_DATA_HOME/zoxide\fR or \fB$HOME/.local/share/zoxide\fR, eg.
+\fB/Users/Alice/.local/share/zoxide\fR
 T}
     \fBWindows\fR|T{
 \fB%LOCALAPPDATA%\\zoxide\fR, eg. \fBC:\\Users\\Alice\\AppData\\Local\\zoxide\fR
@@ -85,8 +85,8 @@ T}
     \fBWindows\fR|\fB;\fR, eg. \fB$HOME;$HOME/private/*\fR
 .TE
 .sp
-By default, this is set to \fB$HOME\fR. After setting this up, you might need
-to use \fBzoxide-remove\fR(1) to remove any existing entries from the database.
+By default, this is set to \fB$HOME\fR. Setting this variable replaces the
+default, so you will usually want to keep \fB$HOME\fR in your list.
 .TP
 .B _ZO_FZF_OPTS
 Custom options to pass to \fBfzf\fR(1) during interactive selection. See the

@@ -7,12 +7,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-03
+
+### Added
+
+- Release binaries now come with GitHub artifact attestations.
+- Nushell: don't add to the database when history is disabled (`--no-history`).
+
+### Changed
+
+- The database is now stored as plain text in `db.txt`, which can be edited by
+  hand. An existing `db.zo` is migrated automatically and then removed.
+- macOS: the default data directory is now `$XDG_DATA_HOME/zoxide` or
+  `~/.local/share/zoxide`. An existing database in
+  `~/Library/Application Support/zoxide` is migrated automatically.
 
 ### Fixed
 
+- Import: fetch atuin history in UTC instead of the local timezone.
 - Bash/Zsh: fix `z` failing on Cygwin/MSYS2 due to `cygpath` being passed a bad string.
 - Nushell: `z` now handles relative paths through symlinked directories.
+- POSIX: fix `z` failing to enter directories whose names start with `-`.
+- POSIX: `z -- dir` now enters `dir` directly.
+- Build: fix compilation failing when the source directory is read-only.
+- PowerShell: the prompt hook no longer resets `$LASTEXITCODE`.
+- Database: keep the file permissions of `db.txt` when saving.
+- Zsh: init no longer leaves a non-zero exit status if `compinit` has not run.
+- Tcsh: fix init, `z` and `zi` in directories with `{` or repeated spaces.
+- Import: skip entries that are not absolute paths. Empty paths used to corrupt
+  the database.
+- POSIX: fix `__zoxide_doctor: not found` errors with `--hook none` or
+  `--hook pwd`.
+- Bash: fix a false doctor warning when a terminal integration (e.g. VS Code,
+  Warp) wraps `$PROMPT_COMMAND`.
+- Bash: the hook no longer fires the `ERR` trap when `$PROMPT_COMMAND` is an
+  array.
+- Nushell: don't add the starting directory to the database when the shell
+  starts.
+- PowerShell: `_ZO_ECHO` now prints the directory after a bare `z`.
+- Fish: redraw the prompt when cancelling interactive Space-Tab completions.
+- `zi`: exit cleanly instead of panicking when stdout is closed early.
+- Import: treat empty `_Z_DATA`, `ZSHZ_DATA`, `_FASD_DATA` and `XDG_DATA_HOME`
+  as unset.
 
 ## [0.10.0] - 2026-07-04
 
@@ -592,6 +628,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions pipeline to build and upload releases.
 - Add support for Zsh.
 
+[0.11.0]: https://github.com/ajeetdsouza/zoxide/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ajeetdsouza/zoxide/compare/v0.9.9...v0.10.0
 [0.9.9]: https://github.com/ajeetdsouza/zoxide/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/ajeetdsouza/zoxide/compare/v0.9.7...v0.9.8

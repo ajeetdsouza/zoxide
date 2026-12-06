@@ -2,7 +2,7 @@
 
 use std::os::unix::fs::symlink;
 
-use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 
 #[test]
 fn remove_symlink_when_paths_are_resolved() {
@@ -14,7 +14,7 @@ fn remove_symlink_when_paths_are_resolved() {
     symlink(&target, &link).unwrap();
 
     let zoxide = || {
-        let mut cmd = Command::cargo_bin("zoxide").unwrap();
+        let mut cmd = cargo_bin_cmd!("zoxide");
         cmd.env("_ZO_DATA_DIR", &data_dir)
             .env("_ZO_RESOLVE_SYMLINKS", "1")
             .env("_ZO_EXCLUDE_DIRS", "");
@@ -26,7 +26,7 @@ fn remove_symlink_when_paths_are_resolved() {
         .args(["query", "--all", "--list"])
         .assert()
         .success()
-        .stdout(format!("{}\n", target.display()));
+        .stdout(format!("{}\n", target.canonicalize().unwrap().display()));
     zoxide().arg("remove").arg(&link).assert().success();
     zoxide().args(["query", "--all", "--list"]).assert().success().stdout("");
 }

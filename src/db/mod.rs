@@ -190,16 +190,17 @@ impl<'a> Database<'a> {
         Ok(())
     }
 
-    /// Removes the directory with `path` from the store. This does not preserve
-    /// ordering.
+    /// Removes every entry for `path` from the store.
+    ///
+    /// Paths are compared as paths, so entries that only differ by a trailing
+    /// separator are removed as well.
     pub fn remove(&mut self, path: impl AsRef<str>) -> bool {
-        match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
-            Some(idx) => {
-                self.swap_remove(idx);
-                true
-            }
-            None => false,
-        }
+        let path = Path::new(path.as_ref());
+        let len = self.dirs.len();
+        self.dirs.retain(|dir| Path::new(dir.path.as_ref()) != path);
+        let removed = self.dirs.len() != len;
+        self.dirty |= removed;
+        removed
     }
 
     pub fn swap_remove(&mut self, idx: usize) {
@@ -433,6 +434,48 @@ mod tests {
         with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn remove_removes_all_duplicates() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
+        let now = 946684800;
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            db.add_unchecked(path, 1.0, now);
+            db.add_unchecked(path, 1.0, now);
+            Ok(())
+        })
+        .unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert_eq!(db.dirs().len(), 2);
+            assert!(db.remove(path));
+            assert!(db.dirs().is_empty());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn remove_ignores_trailing_separator() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
+        let now = 946684800;
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            db.add_unchecked(path, 1.0, now);
+            Ok(())
+        })
+        .unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert!(db.remove(format!("{path}/")));
+            assert!(db.dirs().is_empty());
             Ok(())
         })
         .unwrap();

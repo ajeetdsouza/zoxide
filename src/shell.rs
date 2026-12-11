@@ -65,6 +65,34 @@ mod tests {
             .stderr("");
     }
 
+    #[rstest]
+    #[case::hook_installed("", false)]
+    #[case::hook_overwritten("PROMPT_COMMAND=true", true)]
+    fn bash_doctor_before_first_prompt(
+        #[case] setup: &str,
+        #[case] warns: bool,
+        #[values(InitHook::Prompt, InitHook::Pwd)] hook: InitHook,
+    ) {
+        let opts = Opts { cmd: None, hook, echo: false, resolve_symlinks: false };
+        let source = Bash(&opts).render().unwrap();
+
+        // The doctor is silent in non-interactive shells. `bash -i` waits to become the
+        // foreground job if there is a terminal, so drop that check instead.
+        let interactive_check = "[[ $- == *i* ]] || return 0";
+        assert!(source.contains(interactive_check));
+        let source = source.replace(interactive_check, "");
+        let source = format!("{source}\n{setup}\n__zoxide_doctor");
+
+        let output = Command::new("bash")
+            .args(["--noprofile", "--norc", "-e", "-u", "-o", "pipefail", "-c", &source])
+            .env_remove("_ZO_DOCTOR")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(stderr.contains("possible configuration issue"), warns, "{stderr}");
+    }
+
     #[apply(opts)]
     fn bash_shellcheck(cmd: Option<&str>, hook: InitHook, echo: bool, resolve_symlinks: bool) {
         let opts = Opts { cmd, hook, echo, resolve_symlinks };

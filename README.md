@@ -429,6 +429,14 @@ Environment variables[^2] can be used for configuration. They must be set before
 - `_ZO_FZF_OPTS`
   - Custom options to pass to [fzf] during interactive selection. See
     [`man fzf`][fzf-man] for the list of options.
+  - Add `--select-1` to your options to make `zi` skip the picker when there is
+    exactly one initial match. Multiple matches still open the picker.
+  - If `_ZO_FZF_OPTS` is unset, you can add `--select-1` for a single call
+    without replacing zoxide's default picker options. For Bash or Zsh:
+
+    ```sh
+    FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-} --select-1" zi project
+    ```
 - `_ZO_MAXAGE`
   - Configures the [aging algorithm][algorithm-aging], which limits the maximum
     number of entries in the database.

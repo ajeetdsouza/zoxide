@@ -113,6 +113,11 @@ __zoxide_z_prefix='z#'
 
 # Jump to a directory using only keywords.
 function __zoxide_z() {
+    if [[ $# -eq 1 && ( $1 == --help || $1 == -h ) ]]; then
+        \command zoxide query --help
+        return
+    fi
+
     __zoxide_doctor
 
     # shellcheck disable=SC2199
@@ -138,6 +143,11 @@ function __zoxide_z() {
 
 # Jump to a directory using interactive search.
 function __zoxide_zi() {
+    if [[ $# -eq 1 && ( $1 == --help || $1 == -h ) ]]; then
+        \command zoxide query --help
+        return
+    fi
+
     __zoxide_doctor
     \builtin local result
     result="$(\command zoxide query --interactive -- "$@")" && __zoxide_cd "${result}"

@@ -74,6 +74,10 @@ end
 
 # Jump to a directory using only keywords.
 function __zoxide_z
+    if test (builtin count $argv) -eq 1; and contains -- $argv[1] -h --help
+        command zoxide query --help
+        return
+    end
     set -l argc (builtin count $argv)
     if test $argc -eq 0
         __zoxide_cd $HOME
@@ -113,6 +117,10 @@ complete --command __zoxide_z --no-files --arguments '(__zoxide_z_complete)'
 
 # Jump to a directory using interactive search.
 function __zoxide_zi
+    if test (builtin count $argv) -eq 1; and contains -- $argv[1] -h --help
+        command zoxide query --help
+        return
+    end
     set -l result (command zoxide query --interactive -- $argv)
     and __zoxide_cd $result
 end

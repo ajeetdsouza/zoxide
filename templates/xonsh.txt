@@ -115,6 +115,13 @@ if "__zoxide_hook" not in globals():
 @__zoxide_errhandler
 def __zoxide_z(args: list[str]) -> None:
     """Jump to a directory using only keywords."""
+    if args in (["-h"], ["--help"]):
+        subprocess.run(
+            [__zoxide_bin(), "query", "--help"],
+            check=True,
+            env=__zoxide_env(),
+        )
+        return
     if args == []:
         __zoxide_cd()
     elif args == ["-"]:
@@ -140,6 +147,13 @@ def __zoxide_z(args: list[str]) -> None:
 @__zoxide_errhandler
 def __zoxide_zi(args: list[str]) -> None:
     """Jump to a directory using interactive search."""
+    if args in (["-h"], ["--help"]):
+        subprocess.run(
+            [__zoxide_bin(), "query", "--help"],
+            check=True,
+            env=__zoxide_env(),
+        )
+        return
     try:
         zoxide = __zoxide_bin()
         cmd = subprocess.run(

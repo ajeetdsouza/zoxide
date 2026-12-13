@@ -113,7 +113,7 @@ __zoxide_z_prefix='z#'
 
 # Jump to a directory using only keywords.
 function __zoxide_z() {
-    if [[ $# -eq 1 && ( $1 == --help || $1 == -h ) ]]; then
+    if [[ $# -eq 1 && ($1 == --help || $1 == -h) ]]; then
         \command zoxide query --help
         return
     fi
@@ -143,7 +143,7 @@ function __zoxide_z() {
 
 # Jump to a directory using interactive search.
 function __zoxide_zi() {
-    if [[ $# -eq 1 && ( $1 == --help || $1 == -h ) ]]; then
+    if [[ $# -eq 1 && ($1 == --help || $1 == -h) ]]; then
         \command zoxide query --help
         return
     fi

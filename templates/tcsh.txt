@@ -43,6 +43,8 @@ unset __zoxide_precmd
 alias __zoxide_z 'set __zoxide_args = (\!*)\
 if ("$#__zoxide_args" == 0) then\
     cd ~\
+else if ("$#__zoxide_args" == 1 && ("$__zoxide_args[1]" == "-h" || "$__zoxide_args[1]" == "--help")) then\
+    zoxide query --help\
 else\
     if ("$#__zoxide_args" == 1 && "$__zoxide_args[1]" == "-") then\
         cd -\
@@ -56,8 +58,12 @@ endif'
 
 # Jump to a directory using interactive search.
 alias __zoxide_zi 'set __zoxide_args = (\!*)\
+if ("$#__zoxide_args" == 1 && ("$__zoxide_args[1]" == "-h" || "$__zoxide_args[1]" == "--help")) then\
+    zoxide query --help\
+else\
 set __zoxide_pwd = "`{{ pwd_cmd }}`"\
-set __zoxide_result = "`zoxide query --exclude '"'"'$__zoxide_pwd'"'"' --interactive -- $__zoxide_args`" && cd "$__zoxide_result"'
+set __zoxide_result = "`zoxide query --exclude '"'"'$__zoxide_pwd'"'"' --interactive -- $__zoxide_args`" && cd "$__zoxide_result"\
+endif'
 
 {{ section }}
 # Commands for zoxide. Disable these using --no-cmd.

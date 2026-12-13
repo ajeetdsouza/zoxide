@@ -33,6 +33,38 @@ make_template!(Tcsh, "tcsh.txt");
 make_template!(Xonsh, "xonsh.txt");
 make_template!(Zsh, "zsh.txt");
 
+#[cfg(test)]
+mod help_tests {
+    use askama::Template;
+
+    use super::*;
+
+    #[test]
+    fn all_shell_templates_expose_help_for_both_commands() {
+        let opts =
+            Opts { cmd: Some("z"), hook: InitHook::None, echo: false, resolve_symlinks: false };
+        let shells = [
+            ("bash", Bash(&opts).render().unwrap()),
+            ("elvish", Elvish(&opts).render().unwrap()),
+            ("fish", Fish(&opts).render().unwrap()),
+            ("nushell", Nushell(&opts).render().unwrap()),
+            ("posix", Posix(&opts).render().unwrap()),
+            ("powershell", Powershell(&opts).render().unwrap()),
+            ("tcsh", Tcsh(&opts).render().unwrap()),
+            ("xonsh", Xonsh(&opts).render().unwrap()),
+            ("zsh", Zsh(&opts).render().unwrap()),
+        ];
+
+        for (shell, source) in shells {
+            assert!(
+                source.matches("query --help").count() >= 2
+                    || source.matches(r#""query", "--help""#).count() >= 2,
+                "{shell} should forward help for both z and zi",
+            );
+        }
+    }
+}
+
 #[cfg(feature = "nix-dev")]
 #[cfg(test)]
 mod tests {

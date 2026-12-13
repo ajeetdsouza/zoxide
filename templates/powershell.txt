@@ -106,6 +106,10 @@ if ($global:__zoxide_hooked -ne 1) {
 
 # Jump to a directory using only keywords.
 function global:__zoxide_z {
+    if ($args.Length -eq 1 -and $args[0] -in @('-h', '--help')) {
+        __zoxide_bin query --help
+        return
+    }
     if ($args.Length -eq 0) {
         __zoxide_cd $null $true
     }
@@ -134,6 +138,10 @@ function global:__zoxide_z {
 
 # Jump to a directory using interactive search.
 function global:__zoxide_zi {
+    if ($args.Length -eq 1 -and $args[0] -in @('-h', '--help')) {
+        __zoxide_bin query --help
+        return
+    }
     $result = __zoxide_bin query -i "--" @args
     if ($LASTEXITCODE -eq 0) {
         __zoxide_cd $result $true

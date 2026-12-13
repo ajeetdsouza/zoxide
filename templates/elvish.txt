@@ -46,6 +46,10 @@ if (builtin:not (builtin:eq $E:__zoxide_shlvl $E:SHLVL)) {
 
 # Jump to a directory using only keywords.
 fn __zoxide_z {|@rest|
+    if (or (builtin:eq [-h] $rest) (builtin:eq [--help] $rest)) {
+        zoxide query --help
+        return
+    }
     if (builtin:eq [] $rest) {
         __zoxide_cd ~
     } elif (builtin:eq [-] $rest) {
@@ -66,6 +70,10 @@ edit:add-var __zoxide_z~ $__zoxide_z~
 
 # Jump to a directory using interactive search.
 fn __zoxide_zi {|@rest|
+    if (or (builtin:eq [-h] $rest) (builtin:eq [--help] $rest)) {
+        zoxide query --help
+        return
+    }
     var path
     try {
         set path = (zoxide query --interactive -- $@rest)

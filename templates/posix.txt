@@ -93,6 +93,11 @@ __zoxide_doctor() {
 
 # Jump to a directory using only keywords.
 __zoxide_z() {
+    if [ "$#" -eq 1 ] && { [ "$1" = '--help' ] || [ "$1" = '-h' ]; }; then
+        \command zoxide query --help
+        return
+    fi
+
     __zoxide_doctor
 
     if [ "$#" -eq 0 ]; then
@@ -117,6 +122,11 @@ __zoxide_z() {
 
 # Jump to a directory using interactive search.
 __zoxide_zi() {
+    if [ "$#" -eq 1 ] && { [ "$1" = '--help' ] || [ "$1" = '-h' ]; }; then
+        \command zoxide query --help
+        return
+    fi
+
     __zoxide_doctor
     __zoxide_result="$(\command zoxide query --interactive -- "$@")" && __zoxide_cd "${__zoxide_result}"
 }

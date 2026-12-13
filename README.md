@@ -437,6 +437,7 @@ Environment variables[^2] can be used for configuration. They must be set before
     ```sh
     FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-} --select-1" zi project
     ```
+
 - `_ZO_MAXAGE`
   - Configures the [aging algorithm][algorithm-aging], which limits the maximum
     number of entries in the database.

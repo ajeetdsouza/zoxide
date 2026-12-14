@@ -66,9 +66,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::hook_installed("", false)]
-    #[case::hook_overwritten("PROMPT_COMMAND=true", true)]
+    #[case::hook_installed("", "", false)]
+    #[case::hook_installed_array("PROMPT_COMMAND=(true)", "", false)]
+    #[case::hook_overwritten("", "PROMPT_COMMAND=true", true)]
+    #[case::hook_overwritten_array("PROMPT_COMMAND=(true)", "PROMPT_COMMAND=(true false)", true)]
     fn bash_doctor_before_first_prompt(
+        #[case] before: &str,
         #[case] setup: &str,
         #[case] warns: bool,
         #[values(InitHook::Prompt, InitHook::Pwd)] hook: InitHook,
@@ -81,7 +84,7 @@ mod tests {
         let interactive_check = "[[ $- == *i* ]] || return 0";
         assert!(source.contains(interactive_check));
         let source = source.replace(interactive_check, "");
-        let source = format!("{source}\n{setup}\n__zoxide_doctor");
+        let source = format!("{before}\n{source}\n{setup}\n__zoxide_doctor");
 
         let output = Command::new("bash")
             .args(["--noprofile", "--norc", "-e", "-u", "-o", "pipefail", "-c", &source])

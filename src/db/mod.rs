@@ -267,7 +267,7 @@ impl<'a> Database<'a> {
     }
 
     /// Reports whether `path` contains a newline or matches an excluded glob.
-    fn is_excluded(&self, path: &str) -> bool {
+    pub(crate) fn is_excluded(&self, path: &str) -> bool {
         path.contains(NEWLINE_CHARS) || self.exclude_dirs.iter().any(|glob| glob.matches(path))
     }
 

@@ -1,4 +1,5 @@
 use std::io::{self, Write};
+use std::path::{Component, Path};
 
 use anyhow::{Context, Result};
 
@@ -23,6 +24,42 @@ impl Query {
             .with_base_dir(self.base_dir.clone());
         if !self.all {
             options = options.with_exists(true).with_resolve_symlinks(config::resolve_symlinks());
+        }
+        if !self.interactive && !self.list && !self.all {
+            let mut stream = db::stream(db, options).peekable();
+            if stream.peek().is_some() {
+                return self.query_first(stream, now);
+            }
+            drop(stream);
+
+            if let Some((prefix, suffix)) = self.keywords.last().and_then(|s| s.split_once('/'))
+                && !prefix.is_empty()
+                && !suffix.is_empty()
+                && Path::new(suffix).components().all(|c| matches!(c, Component::Normal(_)))
+            {
+                let keywords = self.keywords[..self.keywords.len() - 1]
+                    .iter()
+                    .map(String::as_str)
+                    .chain(std::iter::once(prefix));
+                let options = StreamOptions::new(now)
+                    .with_keywords(keywords)
+                    .with_base_dir(self.base_dir.clone())
+                    .with_exists(true)
+                    .with_resolve_symlinks(config::resolve_symlinks());
+                let candidates: Vec<_> = db::stream(db, options).collect();
+                for mut dir in candidates {
+                    let path = Path::new(dir.path.as_ref()).join(suffix);
+                    if path.is_dir()
+                        && let Some(path) = path.to_str()
+                        && !db.is_excluded(path)
+                        && Some(path) != self.exclude.as_deref()
+                    {
+                        dir.path = path.to_owned().into();
+                        return self.query_first(std::iter::once(dir), now);
+                    }
+                }
+            }
+            anyhow::bail!("no match found");
         }
         let stream = db::stream(db, options);
 

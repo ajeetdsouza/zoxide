@@ -154,7 +154,7 @@ impl<'a> Database<'a> {
     /// either does a check before calling this, or calls `dedup()`
     /// afterward.
     pub fn add_unchecked(&mut self, path: impl AsRef<str> + Into<String>, rank: Rank, now: Epoch) {
-        if self.is_excluded(path.as_ref()) {
+        if !rank.is_finite() || self.is_excluded(path.as_ref()) {
             return;
         }
 
@@ -433,6 +433,25 @@ mod tests {
         with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn add_unchecked_rejects_non_finite_rank() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
+        let now = 946684800;
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            db.add_unchecked(path, Rank::NAN, now);
+            Ok(())
+        })
+        .unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert!(db.dirs().is_empty());
             Ok(())
         })
         .unwrap();

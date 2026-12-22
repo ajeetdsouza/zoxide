@@ -3,8 +3,15 @@ use std::ops::Range;
 use std::path::Path;
 use std::{fs, path};
 
+use unicode_normalization::UnicodeNormalization;
+
 use crate::db::{Database, Dir, Epoch};
-use crate::util::{self, MONTH};
+use crate::util::MONTH;
+
+fn normalize_keyword_match(s: impl AsRef<str>) -> String {
+    let s = s.as_ref();
+    if s.is_ascii() { s.to_ascii_lowercase() } else { s.nfc().collect::<String>().to_lowercase() }
+}
 
 /// Yields matching directories from highest to lowest score, removing stale
 /// ones.
@@ -86,7 +93,7 @@ impl Stream<'_, '_> {
             None => return true,
         };
 
-        let path = util::to_lowercase(path);
+        let path = normalize_keyword_match(path);
         let mut path = path.as_str();
         match path.rfind(keywords_last) {
             Some(idx) => {
@@ -148,7 +155,7 @@ impl StreamOptions {
         I: IntoIterator,
         I::Item: AsRef<str>,
     {
-        self.keywords = keywords.into_iter().map(util::to_lowercase).collect();
+        self.keywords = keywords.into_iter().map(normalize_keyword_match).collect();
         self
     }
 
@@ -179,6 +186,11 @@ mod tests {
     #[rstest]
     // Case normalization
     #[case(&["fOo", "bAr"], "/foo/bar", true)]
+    #[case(&["Cafe\u{301}"], "/foo/Caf\u{e9}", true)]
+    #[case(&["CAF\u{c9}"], "/foo/Cafe\u{301}", true)]
+    #[case(&["iv"], "/foo/\u{2163}", false)]
+    #[case(&["Caf"], "/Cafe\u{301}", true)]
+    #[case(&["Cafe"], "/Cafe\u{301}", false)]
     // Last component
     #[case(&["ba"], "/foo/bar", true)]
     #[case(&["fo"], "/foo/bar", false)]

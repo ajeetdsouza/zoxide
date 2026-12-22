@@ -41,7 +41,7 @@ impl Fzf {
         cmd.args([
             // Search mode
             "--delimiter=\t",
-            "--nth=2",
+            "--nth=2..",
             // Scripting
             "--read0",
         ])
@@ -385,6 +385,24 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+
+    #[cfg(feature = "nix-dev")]
+    #[test]
+    fn fzf_searches_the_entire_path_but_not_the_score() {
+        let mut fzf = Fzf::new()
+            .unwrap()
+            .envs([("FZF_DEFAULT_OPTS", ""), ("FZF_DEFAULT_OPTS_FILE", "")])
+            .args(["--exact", "--filter=4.0"])
+            .spawn()
+            .unwrap();
+
+        // Both entries score 4.0, but only one has it in the path.
+        for path in ["/other", "/prefix\t4.0"] {
+            let dir = Dir { path: path.into(), rank: 1.0, last_accessed: 0 };
+            assert!(fzf.write(&dir, 0).unwrap().is_none());
+        }
+        assert_eq!(fzf.wait().unwrap(), "   4.0\t/prefix\t4.0\n");
+    }
 
     #[test]
     fn write_preserves_permissions() {

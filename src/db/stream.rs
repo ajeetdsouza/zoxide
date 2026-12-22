@@ -189,6 +189,8 @@ mod tests {
     #[case(&["Cafe\u{301}"], "/foo/Caf\u{e9}", true)]
     #[case(&["CAF\u{c9}"], "/foo/Cafe\u{301}", true)]
     #[case(&["iv"], "/foo/\u{2163}", false)]
+    #[case(&["Caf"], "/Cafe\u{301}", true)]
+    #[case(&["Cafe"], "/Cafe\u{301}", false)]
     // Last component
     #[case(&["ba"], "/foo/bar", true)]
     #[case(&["fo"], "/foo/bar", false)]

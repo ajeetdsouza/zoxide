@@ -331,6 +331,42 @@ mod tests {
             .stderr("");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn zsh_complete_quoted_keywords() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let opts =
+            Opts { cmd: Some("z"), hook: InitHook::None, echo: false, resolve_symlinks: false };
+        let mut source = Zsh(&opts).render().unwrap();
+        // Stub the parts that only work in a completion widget, then complete
+        // `z foo\ bar 'a  b' "c d" e `.
+        source.push_str(
+            r#"
+function compadd() {}
+words=(z 'foo\ bar' "'a  b'" '"c d"' e '')
+CURRENT=6
+__zoxide_z_complete >/dev/null
+\builtin print -r -- "${__zoxide_result}"
+"#,
+        );
+
+        let tempdir = tempfile::tempdir().unwrap();
+        let zoxide = tempdir.path().join("zoxide");
+        std::fs::write(&zoxide, "#!/bin/sh\nshift 5\nprintf '<%s>' \"$@\"\n").unwrap();
+        std::fs::set_permissions(&zoxide, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut paths = vec![tempdir.path().to_path_buf()];
+        paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+
+        Command::new("zsh")
+            .args(["-i", "--no-globalrcs", "--no-rcs", "-c", &source])
+            .env("PATH", std::env::join_paths(paths).unwrap())
+            .assert()
+            .success()
+            .stdout("<foo bar><a  b><c d><e>\n")
+            .stderr("");
+    }
+
     #[apply(opts)]
     fn zsh_zsh(cmd: Option<&str>, hook: InitHook, echo: bool, resolve_symlinks: bool) {
         let opts = Opts { cmd, hook, echo, resolve_symlinks };

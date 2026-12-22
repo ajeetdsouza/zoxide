@@ -144,9 +144,9 @@ if [[ -o zle ]]; then
             _cd -/
 
         elif [[ "${words[-1]}" == '' ]]; then
-            # Show completions for Space-Tab.
-            # shellcheck disable=SC2086
-            __zoxide_result="$(\command zoxide query --exclude "$(__zoxide_pwd || \builtin true)" --interactive -- ${words[2,-1]} 2>/dev/null)" || __zoxide_result=''
+            # Show completions for Space-Tab. (Q) removes the quotes that were typed.
+            # shellcheck disable=SC2086,SC2296
+            __zoxide_result="$(\command zoxide query --exclude "$(__zoxide_pwd || \builtin true)" --interactive -- ${(Q)words[2,-1]} 2>/dev/null)" || __zoxide_result=''
 
             # Set a result to ensure completion doesn't re-run
             compadd -Q -S "" -- ""

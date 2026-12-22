@@ -80,7 +80,10 @@ fi
 {#
   Many terminal integrations (VS Code, Termius, Warp, inshellisense) replace
   PROMPT_COMMAND with a wrapper hook, so checking for __zoxide_hook in
-  PROMPT_COMMAND doesn't work. Instead, the hook sets a flag when it runs.
+  PROMPT_COMMAND isn't enough. Instead, the hook sets a flag when it runs.
+
+  The hook only runs once a prompt is shown, so if z is called before that (in
+  ~/.bashrc or `bash -ic`), check that the hook is still in PROMPT_COMMAND.
 -#}
 # Report common issues.
 function __zoxide_doctor() {
@@ -90,6 +93,8 @@ function __zoxide_doctor() {
 {%- else %}
     [[ ${_ZO_DOCTOR:-1} -eq 0 ]] && return 0
     [[ -n ${__zoxide_hook_ok:-} ]] && return 0
+    # shellcheck disable=SC2199
+    [[ ${PROMPT_COMMAND[@]:-} == *'__zoxide_hook'* ]] && return 0
     [[ $- == *i* ]] || return 0
 
     _ZO_DOCTOR=0

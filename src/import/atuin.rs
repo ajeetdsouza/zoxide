@@ -36,11 +36,12 @@ struct Iter {
 
     child: Child,
     prev_cwd: Option<String>,
+    finished: bool,
 }
 
 impl Iter {
     fn new(reader: BufReader<ChildStdout>, child: Child) -> Self {
-        Self { reader, buf: Vec::new(), line_num: 0, child, prev_cwd: None }
+        Self { reader, buf: Vec::new(), line_num: 0, child, prev_cwd: None, finished: false }
     }
 
     fn err(&self, source: anyhow::Error) -> ImportError {
@@ -74,12 +75,26 @@ impl Iterator for Iter {
     type Item = Result<Dir<'static>, ImportError>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        if self.finished {
+            return None;
+        }
         loop {
             self.buf.clear();
             self.line_num += 1;
 
             match self.reader.read_until(b'\0', &mut self.buf) {
-                Ok(0) => return None,
+                Ok(0) => {
+                    self.finished = true;
+                    // The records are only complete if atuin itself succeeded;
+                    // a failed run must not look like an empty history.
+                    return match self.child.wait() {
+                        Ok(status) if status.success() => None,
+                        Ok(status) => Some(Err(self.err(anyhow!("atuin exited with {status}")))),
+                        Err(e) => {
+                            Some(Err(self.err(anyhow!(e).context("could not wait for atuin"))))
+                        }
+                    };
+                }
                 Ok(_) => {
                     if self.buf.last() == Some(&b'\0') {
                         self.buf.pop();
@@ -113,5 +128,41 @@ impl Drop for Iter {
     fn drop(&mut self) {
         _ = self.child.kill();
         _ = self.child.wait();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn iter_from_script(script: &str) -> Iter {
+        let mut child =
+            Command::new("sh").args(["-c", script]).stdout(Stdio::piped()).spawn().unwrap();
+        let stdout = child.stdout.take().unwrap();
+        Iter::new(BufReader::new(stdout), child)
+    }
+
+    #[test]
+    fn failing_atuin_is_reported() {
+        let mut iter = iter_from_script("exit 3");
+        let err = iter.next().expect("an error item").unwrap_err();
+        assert!(format!("{:#}", err.source).contains("atuin"), "{:#}", err.source);
+        assert!(iter.next().is_none());
+    }
+
+    #[test]
+    fn failing_atuin_after_output_is_reported() {
+        let mut iter = iter_from_script("printf '2024-01-01 00:00:00\\t/tmp\\000'; exit 3");
+        let dir = iter.next().expect("a dir item").unwrap();
+        assert_eq!(dir.path.as_ref(), "/tmp");
+        assert!(iter.next().expect("an error item").is_err());
+        assert!(iter.next().is_none());
+    }
+
+    #[test]
+    fn succeeding_atuin_ends_cleanly() {
+        let mut iter = iter_from_script("printf '2024-01-01 00:00:00\\t/tmp\\000'");
+        assert!(iter.next().expect("a dir item").is_ok());
+        assert!(iter.next().is_none());
     }
 }

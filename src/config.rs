@@ -48,6 +48,7 @@ pub fn echo() -> bool {
 pub fn exclude_dirs() -> Result<Vec<Pattern>> {
     match env::var_os("_ZO_EXCLUDE_DIRS") {
         Some(paths) => env::split_paths(&paths)
+            .filter(|path| !path.as_os_str().is_empty())
             .map(|path| {
                 let pattern = path.to_str().context("invalid unicode in _ZO_EXCLUDE_DIRS")?;
                 Pattern::new(pattern)
@@ -81,4 +82,30 @@ pub fn maxage() -> Result<Rank> {
 
 pub fn resolve_symlinks() -> bool {
     env::var_os("_ZO_RESOLVE_SYMLINKS").is_some_and(|var| var == "1")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exclude_dirs_skips_empty_entries() {
+        let previous = env::var_os("_ZO_EXCLUDE_DIRS");
+
+        unsafe { env::set_var("_ZO_EXCLUDE_DIRS", "") };
+        assert!(exclude_dirs().unwrap().is_empty());
+
+        let paths = env::join_paths(["foo", "", "bar", ""]).unwrap();
+        unsafe { env::set_var("_ZO_EXCLUDE_DIRS", paths) };
+        let patterns: Vec<_> =
+            exclude_dirs().unwrap().iter().map(|pattern| pattern.as_str().to_owned()).collect();
+        assert_eq!(patterns, ["foo", "bar"]);
+
+        unsafe {
+            match previous {
+                Some(previous) => env::set_var("_ZO_EXCLUDE_DIRS", previous),
+                None => env::remove_var("_ZO_EXCLUDE_DIRS"),
+            }
+        }
+    }
 }

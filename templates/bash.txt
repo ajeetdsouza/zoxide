@@ -119,6 +119,11 @@ function __zoxide_z() {
     if [[ $# -eq 0 ]]; then
         __zoxide_cd ~
     elif [[ $# -eq 1 && $1 == '-' ]]; then
+        if [[ -z ${OLDPWD:-} ]]; then
+            # shellcheck disable=SC2016
+            \builtin printf '%s\n' 'zoxide: $OLDPWD is not set' >&2
+            return 1
+        fi
         __zoxide_cd "${OLDPWD}"
     elif [[ $# -eq 1 ]] && (\builtin cd -- "$1") &>/dev/null; then
         __zoxide_cd "$1"

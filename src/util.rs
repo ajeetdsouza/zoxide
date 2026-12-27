@@ -154,7 +154,9 @@ impl FzfChild {
 pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> Result<()> {
     let path = path.as_ref();
     let contents = contents.as_ref();
-    let dir = path.parent().unwrap();
+    let dir = path
+        .parent()
+        .with_context(|| format!("invalid file path: {}", path.display()))?;
 
     // Create a tmpfile.
     let (mut tmp_file, tmp_path) = tmpfile(dir)?;

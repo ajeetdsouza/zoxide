@@ -283,8 +283,16 @@ zoxide can be installed in 4 easy steps:
    <details>
    <summary>PowerShell</summary>
 
-   > Add this to the <ins>**end**</ins> of your config file (find it by running
-   > `echo $profile` in PowerShell):
+   > Run `$PROFILE` in the PowerShell session you want to configure to find
+   > its profile path. If the file doesn't exist yet, create it first:
+   >
+   > ```powershell
+   > if (-not (Test-Path -LiteralPath $PROFILE)) {
+   >     New-Item -ItemType File -Path $PROFILE -Force | Out-Null
+   > }
+   > ```
+   >
+   > Add this to the <ins>**end**</ins> of that file:
    >
    > ```powershell
    > Invoke-Expression (& { (zoxide init powershell | Out-String) })

@@ -48,6 +48,7 @@ pub fn echo() -> bool {
 pub fn exclude_dirs() -> Result<Vec<Pattern>> {
     match env::var_os("_ZO_EXCLUDE_DIRS") {
         Some(paths) => env::split_paths(&paths)
+            .filter(|path| !path.as_os_str().is_empty())
             .map(|path| {
                 let pattern = path.to_str().context("invalid unicode in _ZO_EXCLUDE_DIRS")?;
                 Pattern::new(pattern)

@@ -14,6 +14,7 @@ impl Run for Init {
         let echo = config::echo();
         let resolve_symlinks = config::resolve_symlinks();
         let opts = &Opts { cmd, hook: self.hook, echo, resolve_symlinks };
+        opts.validate()?;
 
         let source = match self.shell {
             InitShell::Bash => Bash(opts).render(),

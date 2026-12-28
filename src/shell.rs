@@ -1,3 +1,5 @@
+use anyhow::{Result, ensure};
+
 use crate::cmd::InitHook;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -6,6 +8,29 @@ pub struct Opts<'a> {
     pub hook: InitHook,
     pub echo: bool,
     pub resolve_symlinks: bool,
+}
+
+impl Opts<'_> {
+    /// Validates options before interpolating them into shell templates.
+    pub fn validate(&self) -> Result<()> {
+        if let Some(cmd) = self.cmd {
+            validate_cmd(cmd)?;
+        }
+        Ok(())
+    }
+}
+
+/// Validates a command prefix before interpolating it into shell templates.
+pub fn validate_cmd(cmd: &str) -> Result<()> {
+    let mut chars = cmd.chars();
+    let valid = chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    ensure!(
+        valid,
+        "invalid command name: {cmd:?} (must start with an ASCII letter or '_' and contain only \
+         ASCII letters, digits, '_', or '-')"
+    );
+    Ok(())
 }
 
 macro_rules! make_template {
@@ -342,5 +367,42 @@ mod tests {
             .success()
             .stdout("")
             .stderr("");
+    }
+}
+
+#[cfg(test)]
+mod cmd_validation_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_valid_cmd_names() {
+        for cmd in ["z", "j", "cd", "Z2", "_z", "my_cd", "my-cd"] {
+            assert!(validate_cmd(cmd).is_ok(), "expected {cmd:?} to be valid");
+        }
+        let opts = Opts { cmd: None, hook: InitHook::Pwd, echo: false, resolve_symlinks: false };
+        assert!(opts.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_invalid_cmd_names() {
+        for cmd in [
+            "",
+            "-z",
+            "--cmd",
+            "1z",
+            "z; echo INJECTED #",
+            "z\necho INJECTED",
+            "z$(id)",
+            "z`id`",
+            "z'\"",
+            "a b",
+            "a/b",
+            "a=b",
+        ] {
+            assert!(validate_cmd(cmd).is_err(), "expected {cmd:?} to be rejected");
+            let opts =
+                Opts { cmd: Some(cmd), hook: InitHook::Pwd, echo: false, resolve_symlinks: false };
+            assert!(opts.validate().is_err(), "expected Opts with {cmd:?} to be rejected");
+        }
     }
 }

@@ -56,6 +56,10 @@ debug = 0
 lto = true
 strip = true
 
+# clap only parses the arguments, once per run, so optimize it for size.
+[profile.release.package.clap_builder]
+opt-level = "z"
+
 [package.metadata.deb]
 assets = [
     [

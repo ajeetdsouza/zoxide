@@ -116,8 +116,12 @@ impl<'a> Database<'a> {
             return Ok(());
         }
 
-        let bytes = Self::serialize(&self.dirs)?;
-        util::write(&self.path, bytes).context("could not write to database")?;
+        // timestamp + tab + rank + tab + path + newline. The columns can be wider than
+        // COL_WIDTH, but never narrower.
+        let min_len =
+            self.dirs.iter().map(|dir| COL_WIDTH + 1 + COL_WIDTH + 1 + dir.path.len() + 1).sum();
+        util::write(&self.path, min_len, |writer| Self::serialize(&self.dirs, writer))
+            .context("could not write to database")?;
         self.dirty = false;
 
         Ok(())
@@ -271,22 +275,16 @@ impl<'a> Database<'a> {
         path.contains(NEWLINE_CHARS) || self.exclude_dirs.iter().any(|glob| glob.matches(path))
     }
 
-    fn serialize(dirs: &[Dir<'_>]) -> Result<Vec<u8>> {
-        // timestamp + tab + rank + tab + path + newline.
-        let size_hint: usize =
-            dirs.iter().map(|dir| COL_WIDTH + 1 + COL_WIDTH + 1 + dir.path.len() + 1).sum();
-        let mut buffer = Vec::with_capacity(size_hint);
-
+    fn serialize(dirs: &[Dir<'_>], writer: &mut impl io::Write) -> io::Result<()> {
         for dir in dirs {
             let rank = dir.rank.clamp(MIN_RANK, MAX_RANK);
             writeln!(
-                buffer,
+                writer,
                 "{:0COL_WIDTH$}\t{rank:0COL_WIDTH$.2}\t{}",
                 dir.last_accessed, dir.path
-            )
-            .context("could not serialize database")?;
+            )?;
         }
-        Ok(buffer)
+        Ok(())
     }
 
     fn deserialize(bytes: &[u8]) -> Result<Vec<Dir<'_>>> {

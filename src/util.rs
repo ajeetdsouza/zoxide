@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::SystemTime;
@@ -150,20 +150,27 @@ impl FzfChild {
     }
 }
 
-/// Similar to [`fs::write`], but atomic (best effort on Windows).
-pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> Result<()> {
+/// Similar to [`fs::write`], but atomic (best effort on Windows). `f` writes
+/// the contents, which must be at least `min_len` bytes long.
+pub fn write(
+    path: impl AsRef<Path>,
+    min_len: usize,
+    f: impl FnOnce(&mut BufWriter<&File>) -> io::Result<()>,
+) -> Result<()> {
+    const BUFFER_SIZE: usize = 64 << 10; // 64 KiB
     let path = path.as_ref();
-    let contents = contents.as_ref();
     let dir = path.parent().unwrap();
 
     // Create a tmpfile.
-    let (mut tmp_file, tmp_path) = tmpfile(dir)?;
+    let (tmp_file, tmp_path) = tmpfile(dir)?;
     let result = (|| {
         // Write to the tmpfile.
-        _ = tmp_file.set_len(contents.len() as u64);
-        tmp_file
-            .write_all(contents)
+        _ = tmp_file.set_len(min_len as u64);
+        let mut writer = BufWriter::with_capacity(BUFFER_SIZE, &tmp_file);
+        f(&mut writer)
+            .and_then(|()| writer.flush())
             .with_context(|| format!("could not write to file: {}", tmp_path.display()))?;
+        mem::drop(writer);
 
         // Set the owner and permissions of the tmpfile (UNIX only).
         #[cfg(unix)]
@@ -393,10 +400,26 @@ mod tests {
         fs::write(&path, "old").unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
 
-        write(&path, "new").unwrap();
+        write(&path, 3, |writer| writer.write_all(b"new")).unwrap();
 
         assert_eq!(fs::read_to_string(&path).unwrap(), "new");
         let mode = fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn write_error_keeps_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db.txt");
+        fs::write(&path, "old").unwrap();
+
+        let result = write(&path, 3, |writer| {
+            writer.write_all(b"new")?;
+            Err(io::Error::other("disk full"))
+        });
+
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

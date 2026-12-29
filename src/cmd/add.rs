@@ -1,10 +1,13 @@
-use anyhow::Result;
+use anyhow::{Result, ensure};
 
 use crate::cmd::{Add, Run};
 use crate::{config, db, util};
 
 impl Run for Add {
     fn run(&self) -> Result<()> {
+        let by = self.score.unwrap_or(1.0);
+        ensure!(by.is_finite(), "score must be finite");
+
         let max_age = config::maxage()?;
         let now = util::current_time()?;
 
@@ -17,7 +20,6 @@ impl Run for Add {
                 }(path)?;
                 let path = util::path_to_str(&path)?;
 
-                let by = self.score.unwrap_or(1.0);
                 db.add_update(path, by, now)?;
             }
 

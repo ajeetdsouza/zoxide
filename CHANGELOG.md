@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `zi`: exit cleanly instead of panicking when stdout is closed early.
 - Import: treat empty `_Z_DATA`, `ZSHZ_DATA`, `_FASD_DATA` and `XDG_DATA_HOME`
   as unset.
+- Database: queries no longer rewrite `db.txt` when nothing changed.
 
 ## [0.10.0] - 2026-07-04
 

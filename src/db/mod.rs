@@ -2,6 +2,7 @@ mod dir;
 mod stream;
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -92,6 +93,10 @@ pub fn with_config<R>(
         }
         None => Database { path, dirs: Vec::new(), dirty: false, exclude_dirs },
     };
+
+    // Merge duplicate path entries that may have been created by hand-editing
+    // the database (e.g. after renaming a directory).
+    db.dedup();
 
     let value = f(&mut db)?;
     db.save()?;
@@ -225,6 +230,16 @@ impl<'a> Database<'a> {
     }
 
     pub fn dedup(&mut self) {
+        // Return early if there are no duplicates, so that the existing order
+        // is kept and the database is not rewritten.
+        let has_duplicates = {
+            let mut seen = HashSet::with_capacity(self.dirs.len());
+            self.dirs.iter().any(|dir| !seen.insert(&*dir.path))
+        };
+        if !has_duplicates {
+            return;
+        }
+
         // Sort by path, so that equal paths are next to each other.
         self.sort_by_path();
 
@@ -410,6 +425,52 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn dedup_on_load() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let now = 946684800;
+
+        let contents =
+            format!("{now:010}\t0000002.00\t/foo/bar\n{now:010}\t0000003.00\t/foo/bar\n");
+        fs::write(data_dir.path().join("db.txt"), contents).unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert_eq!(db.dirs().len(), 1);
+
+            let dir = &db.dirs()[0];
+            assert_eq!(dir.path, "/foo/bar");
+            assert_eq!(dir.rank, 5.0);
+            assert_eq!(dir.last_accessed, now);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn load_without_duplicates_keeps_order() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let now = 946684800;
+
+        let contents =
+            format!("{now:010}\t0000002.00\t/zeta\n{now:010}\t0000002.00\t/alpha\n");
+        fs::write(data_dir.path().join("db.txt"), contents).unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert!(!db.dirty());
+
+            let paths: Vec<_> = db.dirs().iter().map(|dir| &*dir.path).collect();
+            assert_eq!(paths, ["/zeta", "/alpha"]);
+            Ok(())
+        })
+        .unwrap();
+
+        let contents = fs::read_to_string(data_dir.path().join("db.txt")).unwrap();
+        assert_eq!(
+            contents,
+            format!("{now:010}\t0000002.00\t/zeta\n{now:010}\t0000002.00\t/alpha\n")
+        );
     }
 
     #[test]

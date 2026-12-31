@@ -84,6 +84,17 @@ z foo<SPACE><TAB>  # show interactive completions (bash 4.4+/fish/zsh only)
 
 Read more about the matching algorithm [here][algorithm-matching].
 
+### Renaming directories
+
+zoxide identifies directories by their path. To keep a directory's history
+after renaming it, edit its path in the database file (see `_ZO_DATA_DIR`
+below). Duplicate entries are merged automatically the next time the database
+is loaded.
+
+```sh
+sed -i 's#/old/path#/new/path#' ~/.local/share/zoxide/db.txt
+```
+
 ## Installation
 
 zoxide can be installed in 4 easy steps:

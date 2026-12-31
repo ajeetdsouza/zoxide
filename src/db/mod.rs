@@ -2,6 +2,7 @@ mod dir;
 mod stream;
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -92,6 +93,9 @@ pub fn with_config<R>(
         }
         None => Database { path, dirs: Vec::new(), dirty: false, exclude_dirs },
     };
+
+    // Editing the file by hand can leave several entries for the same path.
+    db.dedup();
 
     let value = f(&mut db)?;
     db.save()?;
@@ -224,7 +228,15 @@ impl<'a> Database<'a> {
         self.dirty = true;
     }
 
+    /// Merges entries with equal paths, adding up their ranks and keeping the
+    /// latest last_accessed. If there are none, this preserves ordering and
+    /// does not mark the database as modified.
     pub fn dedup(&mut self) {
+        let mut paths = HashSet::with_capacity(self.dirs.len());
+        if self.dirs.iter().all(|dir| paths.insert(&dir.path)) {
+            return;
+        }
+
         // Sort by path, so that equal paths are next to each other.
         self.sort_by_path();
 
@@ -410,6 +422,47 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn open_merges_duplicates() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let db_path = data_dir.path().join("db.txt");
+
+        let contents = "\
+0000000100\t0000050.00\t/foo/new
+0000000200\t0000030.00\t/foo/bar
+0000000300\t0000001.00\t/foo/new
+0000000200\t0000002.00\t/foo/new
+";
+        fs::write(&db_path, contents).unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |_| Ok(())).unwrap();
+
+        let contents = fs::read_to_string(&db_path).unwrap();
+        let mut lines = contents.lines().collect::<Vec<_>>();
+        lines.sort_unstable();
+        let expected = ["0000000200\t0000030.00\t/foo/bar", "0000000300\t0000053.00\t/foo/new"];
+        assert_eq!(lines, expected);
+    }
+
+    #[test]
+    fn open_without_duplicates_keeps_file() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let db_path = data_dir.path().join("db.txt");
+
+        // Neither sorted nor padded, so that any rewrite changes the file.
+        let contents = "200 2 /foo/b\n100 1 /foo/a\n";
+        fs::write(&db_path, contents).unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            let paths = db.dirs().iter().map(|dir| dir.path.as_ref()).collect::<Vec<_>>();
+            assert_eq!(paths, ["/foo/b", "/foo/a"]);
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(&db_path).unwrap(), contents);
     }
 
     #[test]

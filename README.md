@@ -437,6 +437,20 @@ Environment variables[^2] can be used for configuration. They must be set before
   - When set to 1, `z` will resolve symlinks before adding directories to the
     database.
 
+### Renaming directories
+
+The database is a plain text file named `db.txt`, stored in `_ZO_DATA_DIR`. To
+keep a directory's history after renaming or moving it, replace its path in that
+file. For example, on Linux / macOS / BSD:
+
+```sh
+OLD=/home/alice/old NEW=/home/alice/new perl -pi -e \
+  's{\t\K\Q$ENV{OLD}\E(?=/|$)}{$ENV{NEW}}' ~/.local/share/zoxide/db.txt
+```
+
+This also updates its subdirectories. If the new path is already in the
+database, zoxide merges the two entries.
+
 ## Third-party integrations
 
 | Application           | Description                                  | Plugin                                  |

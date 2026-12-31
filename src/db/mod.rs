@@ -453,8 +453,7 @@ mod tests {
         let data_dir = tempfile::tempdir().unwrap();
         let now = 946684800;
 
-        let contents =
-            format!("{now:010}\t0000002.00\t/zeta\n{now:010}\t0000002.00\t/alpha\n");
+        let contents = format!("{now:010}\t0000002.00\t/zeta\n{now:010}\t0000002.00\t/alpha\n");
         fs::write(data_dir.path().join("db.txt"), contents).unwrap();
 
         with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {

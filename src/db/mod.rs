@@ -2,6 +2,7 @@ mod dir;
 mod stream;
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -63,7 +64,9 @@ pub fn with_config<R>(
         Some(bytes) => {
             let dirs = Database::deserialize(bytes)
                 .with_context(|| format!("could not parse database: {}", path.display()))?;
-            Database { path, dirs, dirty: false, exclude_dirs }
+            let mut db = Database { path, dirs, dirty: false, exclude_dirs };
+            db.dedup();
+            db
         }
         None if let Some(bytes_legacy) = read(&path_legacy)? => {
             _ = writeln!(
@@ -225,6 +228,11 @@ impl<'a> Database<'a> {
     }
 
     pub fn dedup(&mut self) {
+        let mut seen = HashSet::with_capacity(self.dirs.len());
+        if self.dirs.iter().all(|dir| seen.insert(dir.path.as_ref())) {
+            return;
+        }
+
         // Sort by path, so that equal paths are next to each other.
         self.sort_by_path();
 
@@ -433,6 +441,57 @@ mod tests {
         with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
             assert!(db.dirs().is_empty());
             assert!(!db.remove(path));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn open_dedups_duplicate_entries() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let path = if cfg!(windows) { r"C:\foo\bar" } else { "/foo/bar" };
+        let earlier = 946684800;
+        let later = 946684900;
+
+        let contents =
+            format!("{earlier:010}\t0000050.00\t{path}\n{later:010}\t0000004.00\t{path}\n");
+        let db_path = data_dir.path().join("db.txt");
+        fs::write(&db_path, contents).unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert!(db.dirty());
+            assert_eq!(db.dirs().len(), 1);
+
+            let dir = &db.dirs()[0];
+            assert_eq!(dir.path, path);
+            assert_eq!(dir.rank, 54.0);
+            assert_eq!(dir.last_accessed, later);
+            Ok(())
+        })
+        .unwrap();
+
+        // Confirm the deduplicated database was persisted to disk.
+        let saved = fs::read_to_string(&db_path).unwrap();
+        assert_eq!(saved.lines().count(), 1);
+    }
+
+    #[test]
+    fn open_without_duplicates_is_not_dirty() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let path_b = if cfg!(windows) { r"C:\b" } else { "/b" };
+        let path_a = if cfg!(windows) { r"C:\a" } else { "/a" };
+        let now = 946684800;
+
+        let contents =
+            format!("{now:010}\t0000002.00\t{path_b}\n{now:010}\t0000001.00\t{path_a}\n");
+        fs::write(data_dir.path().join("db.txt"), contents).unwrap();
+
+        with_config(data_dir.path(), data_dir.path(), Vec::new(), |db| {
+            assert!(!db.dirty());
+            assert_eq!(db.dirs().len(), 2);
+            // Order is preserved when there are no duplicates.
+            assert_eq!(db.dirs()[0].path, path_b);
+            assert_eq!(db.dirs()[1].path, path_a);
             Ok(())
         })
         .unwrap();
